@@ -17,10 +17,16 @@ _chart_render_flights: dict[str, asyncio.Task[str]] = {}
 
 def message_text(event) -> str:
     message = getattr(event, "message_str", None)
-    if message is not None:
-        return str(message).strip()
-    getter = getattr(event, "get_message_str", None)
-    return str(getter() if callable(getter) else event).strip()
+    if message is None:
+        getter = getattr(event, "get_message_str", None)
+        message = getter() if callable(getter) else event
+    text = str(message).strip()
+    # AstrBot's command filter follows the configured global prefix. The plugin
+    # also accepts # through its compatibility dispatcher and normalizes it here
+    # so feature parsers keep one canonical command spelling.
+    if text.startswith("#"):
+        text = "/" + text[1:]
+    return text
 
 
 def is_admin_event(event) -> bool:

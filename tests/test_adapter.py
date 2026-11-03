@@ -139,6 +139,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(
                         commands,
                         [
+                            r"^\s*#(?:add|help|status|金币比例|油价|蛋价|rat|subrat|info|lp|pap|paprank|fitt|tr|nav|navrs|where|fleet|timer|ship|舰船|train|kb|kbinfo|kbk|kbl|subkb|suballkb|jita|jt|col)(?:\s|$)",
                             "add",
                             r"^\s*\.",
                             "help",
@@ -173,6 +174,50 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                     )
                     await plugin.initialize()
                     await plugin.initialize()
+                    hash_event = SimpleNamespace(
+                        message_str="#pap",
+                        plain_result=lambda text: text,
+                        get_sender_id=lambda: "12345678",
+                        should_call_llm=Mock(),
+                    )
+                    with patch.object(
+                        plugin.app.pap, "query", new=AsyncMock(return_value="PAP 报告")
+                    ):
+                        self.assertEqual(
+                            [x async for x in plugin.hash_command(hash_event)], ["PAP 报告"]
+                        )
+                    # Exercise real feature parsing through both command entry paths.
+                    with patch(
+                        f"{package_name}.plugin.features.oil.service.fetch_oil_data",
+                        return_value={"name": "河南", "p92": "8.62", "date": "2026-11-03"},
+                    ) as fetch:
+                        hash_event.message_str = "#油价 河南 92 8 500"
+                        hashed = [x async for x in plugin.hash_command(hash_event)]
+                        hash_event.message_str = "/油价 河南 92 8 500"
+                        slashed = [x async for x in plugin.oil_price(hash_event)]
+                        self.assertEqual(hashed, slashed)
+                        self.assertIn("总成本：344.80元", hashed[0])
+                        self.assertEqual(fetch.call_count, 2)
+                        fetch.assert_called_with("河南")
+                    with patch.object(
+                        plugin.app.navigation.client,
+                        "set_security_agents",
+                        return_value={"message": "已提交"},
+                    ) as agents:
+                        hash_event.message_str = "#navrs Yuxan Axiom"
+                        self.assertEqual(
+                            [x async for x in plugin.hash_command(hash_event)], ["已提交"]
+                        )
+                        agents.assert_called_once_with("12345678", "Yuxan Axiom")
+                    with patch.object(plugin.app.lp.client, "query", return_value="角色收益") as lp:
+                        hash_event.message_str = "#lp Yuxan Nova"
+                        self.assertEqual(
+                            [x async for x in plugin.hash_command(hash_event)], ["角色收益"]
+                        )
+                        lp.assert_called_once_with("12345678", "Yuxan Nova")
+                    # Every published alias must point to an existing async handler.
+                    for handler_name in plugin._HASH_COMMANDS.values():
+                        self.assertTrue(callable(getattr(plugin, handler_name)))
                     pap_event = SimpleNamespace(
                         plain_result=lambda text: text,
                         get_sender_id=lambda: "12345678",

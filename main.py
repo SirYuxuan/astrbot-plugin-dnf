@@ -47,6 +47,57 @@ class DNF_Plugin(Star):
     async def initialize(self) -> None:
         await self.app.runtime.start()
 
+    _HASH_COMMANDS = {
+        "add": "qa_add",
+        "help": "help",
+        "status": "status",
+        "金币比例": "dnf_gold_ratio",
+        "油价": "oil_price",
+        "蛋价": "egg_price",
+        "rat": "rat",
+        "subrat": "subrat",
+        "info": "info",
+        "lp": "lp",
+        "pap": "pap",
+        "paprank": "pap_rank",
+        "fitt": "fitting",
+        "tr": "translate",
+        "nav": "navigation",
+        "navrs": "navigation_security_agents",
+        "where": "where",
+        "fleet": "fleet",
+        "timer": "timer",
+        "ship": "ship",
+        "舰船": "ship",
+        "train": "ship_training",
+        "kb": "kb",
+        "kbinfo": "kb_info",
+        "kbk": "kb_kills",
+        "kbl": "kb_losses",
+        "subkb": "subkb",
+        "suballkb": "suballkb",
+        "jita": "eve_market",
+        "jt": "eve_market",
+        "col": "eve_collection",
+    }
+
+    @filter.regex(
+        r"^\s*#(?:add|help|status|金币比例|油价|蛋价|rat|subrat|info|lp|pap|paprank|fitt|tr|nav|navrs|where|fleet|timer|ship|舰船|train|kb|kbinfo|kbk|kbl|subkb|suballkb|jita|jt|col)(?:\s|$)"
+    )
+    async def hash_command(self, event):
+        """Compatibility entry point for deployments that use # as prefix."""
+        text = message_text(event)
+        if not text:
+            return
+        command = text.split(maxsplit=1)[0].removeprefix("/")
+        target_name = self._HASH_COMMANDS.get(command)
+        if target_name is None:
+            return
+        prevent_default_reply(event)
+        target = getattr(self, target_name)
+        async for result in target(event):
+            yield result
+
     @filter.command("add")
     async def qa_add(self, event):
         """添加或更新自定义问答：/add .xx 解答内容。"""
@@ -118,7 +169,11 @@ class DNF_Plugin(Star):
     async def lp(self, event):
         """查询绑定 EVE 角色的 LP 收益统计，可指定角色名。"""
         yield await query_result(
-            event, "LP收益", self.app.lp.query, message_text(event), actor_id(event),
+            event,
+            "LP收益",
+            self.app.lp.query,
+            message_text(event),
+            actor_id(event),
             error_text=EVE_BINDING_HINT,
         )
 
