@@ -561,5 +561,17 @@
         "default": 15
       }
     }
+  },
+  "qq_identity": {
+    "description": "用户 QQ 身份映射",
+    "type": "object",
+    "items": {
+      "bindings": {
+        "description": "管理员确认的账号绑定",
+        "type": "list",
+        "default": [],
+        "hint": "每项格式为 平台实例ID:OpenID=真实QQ号。用户发送 #qqid 获取左侧标识。请核实身份后配置；官方 OpenID 无法直接换算 QQ。"
+      }
+    }
   }
 }

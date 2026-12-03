@@ -139,7 +139,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(
                         commands,
                         [
-                            r"^\s*#(?:add|help|status|金币比例|油价|蛋价|rat|subrat|info|lp|pap|paprank|fitt|tr|nav|navrs|where|fleet|timer|ship|舰船|train|kb|kbinfo|kbk|kbl|subkb|suballkb|jita|jt|col)(?:\s|$)",
+                            r"^\s*#(?:add|help|status|金币比例|油价|蛋价|rat|subrat|info|lp|pap|paprank|qqid|bind|fitt|tr|nav|navrs|where|fleet|timer|ship|舰船|train|kb|kbinfo|kbk|kbl|subkb|suballkb|jita|jt|col)(?:\s|$)",
                             "add",
                             r"^\s*\.",
                             "help",
@@ -152,6 +152,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                             "info",
                             "lp",
                             "pap",
+                            "bind",
+                            "qqid",
                             "paprank",
                             "fitt",
                             "tr",
@@ -186,6 +188,66 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(
                             [x async for x in plugin.hash_command(hash_event)], ["PAP 报告"]
                         )
+                    official_event = SimpleNamespace(
+                        message_str="#pap",
+                        plain_result=lambda text: text,
+                        get_sender_id=lambda: "ABCDEF0123456789ABCDEF0123456789",
+                        get_platform_name=lambda: "qq_official",
+                        get_platform_id=lambda: "official-bot",
+                        unified_msg_origin="official-bot:GroupMessage:group-openid",
+                        should_call_llm=Mock(),
+                    )
+                    with patch.object(plugin.app.pap, "query", wraps=plugin.app.pap.query) as query:
+                        reply = [x async for x in plugin.pap(official_event)]
+                        self.assertIn("OpenID", reply[0])
+                        self.assertIn("#qqid", reply[0])
+                        query.assert_not_awaited()
+                    key = "official-bot:ABCDEF0123456789ABCDEF0123456789"
+                    self.assertIn(key, [x async for x in plugin.qq_id(official_event)][0])
+                    plugin._qq_bindings = [key + "=1718018032"]
+                    for handler, feature in (
+                        (plugin.pap, plugin.app.pap),
+                        (plugin.rat, plugin.app.rat),
+                        (plugin.info, plugin.app.info),
+                        (plugin.lp, plugin.app.lp),
+                        (plugin.navigation, plugin.app.navigation),
+                        (plugin.where, plugin.app.where),
+                        (plugin.fleet, plugin.app.fleet),
+                        (plugin.ship_training, plugin.app.ship_training),
+                    ):
+                        with patch.object(
+                            feature, "query", new=AsyncMock(return_value="ok")
+                        ) as query:
+                            self.assertEqual([x async for x in handler(official_event)], ["ok"])
+                            self.assertEqual(query.await_args.args[-1], "1718018032")
+                    plugin._qq_bindings = [key + "=1718018032", key + "=12345678"]
+                    with patch.object(plugin.app.pap, "query", new=AsyncMock()) as query:
+                        self.assertIn("OpenID", [x async for x in plugin.pap(official_event)][0])
+                        query.assert_not_awaited()
+                    plugin._qq_bindings = [key + "=1718018032"]
+                    official_event.get_platform_id = lambda: "another-bot"
+                    with patch.object(plugin.app.pap, "query", new=AsyncMock()) as query:
+                        self.assertIn("OpenID", [x async for x in plugin.pap(official_event)][0])
+                        query.assert_not_awaited()
+                    official_event.get_platform_id = lambda: "official-bot"
+                    official_event.get_sender_id = lambda: "12345678"
+                    plugin._qq_bindings = []
+                    with patch.object(plugin.app.pap, "query", new=AsyncMock()) as query:
+                        self.assertIn("OpenID", [x async for x in plugin.pap(official_event)][0])
+                        query.assert_not_awaited()
+                    official_event.get_sender_id = lambda: "ABCDEF0123456789ABCDEF0123456789"
+                    official_event.message_str = "#bind 1718018032"
+                    self.assertIn(
+                        "已绑定 QQ", [x async for x in plugin.hash_command(official_event)][0]
+                    )
+                    official_event.message_str = "#pap"
+                    with patch.object(
+                        plugin.app.pap, "query", new=AsyncMock(return_value="ok")
+                    ) as query:
+                        self.assertEqual(
+                            [x async for x in plugin.hash_command(official_event)], ["ok"]
+                        )
+                        query.assert_awaited_once_with("1718018032")
                     # Exercise real feature parsing through both command entry paths.
                     with patch(
                         f"{package_name}.plugin.features.oil.service.fetch_oil_data",

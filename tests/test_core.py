@@ -44,6 +44,7 @@ class ConfigTests(unittest.TestCase):
             set(defaults),
             {
                 "platform",
+                "qq_identity",
                 "gold",
                 "oil",
                 "egg",

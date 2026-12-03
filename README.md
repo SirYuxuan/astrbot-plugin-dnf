@@ -44,6 +44,22 @@
 
 油耗、里程必须大于 0。油价数据源为 iamwawa.cn，蛋价数据源为 quotn.cn。
 
+### QQ 官方机器人身份绑定（v1.10）
+
+QQ 官方机器人提供的是 OpenID，不能直接换算真实 QQ。先发送：
+
+```text
+/bind 1718018032
+```
+
+也支持 `#bind 1718018032`。绑定后，`pap`、`rat`、`info`、`lp`、`nav`、`navrs`、`where`、`fleet` 和 `train` 自动使用填写的 QQ。再次发送 `/bind 新QQ号` 可以修改绑定；相同号码重复绑定不会重复写入。
+
+绑定关系按平台实例和用户标识隔离，保存在插件数据目录的 `qq_identity_bindings.json`，重启和更新后保留。该操作记录用户填写的 QQ，不代表完成 QQ 所有权验证；请填写自己的号码。群聊和私聊的 OpenID 可能不同，需要分别绑定。角色仍需在 https://dijiuren.top 绑定。
+
+`/qqid` 或 `#qqid` 可以查看当前账号的绑定标识。管理员仍可在插件配置 `qq_identity.bindings` 中添加 `平台实例ID:OpenID=真实QQ号`；管理员配置优先，用户不能用 `/bind` 覆盖。OneBot / aiocqhttp 已直接提供数字 QQ 时无需绑定，也不允许改为其他号码。
+
+`/subrat`、`/subkb` 也使用映射后的 QQ，但私聊通知仍通过配置的 OneBot / aiocqhttp 平台发送；`/fitt` 仍仅支持 OneBot / aiocqhttp 私聊。
+
 ### 自定义问答
 
 发送 `/add .xx 解答 答` 保存后，发送 `.xx` 即回复 `解答 答`。答案支持空格与换行。

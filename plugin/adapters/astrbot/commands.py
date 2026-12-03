@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import re
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -39,6 +40,46 @@ def actor_id(event) -> str:
     sender_id = getattr(sender, "user_id", "")
     getter = getattr(event, "get_sender_id", None)
     return str(sender_id or (getter() if callable(getter) else ""))
+
+
+def qq_identity_key(event) -> str:
+    getter = getattr(event, "get_platform_id", None)
+    instance = getter() if callable(getter) else ""
+    if not instance:
+        instance = unified_origin(event).split(":", 1)[0] or platform_name(event)
+    return f"{instance}:{actor_id(event)}"
+
+
+def resolve_qq(event, bindings) -> str | None:
+    """Official QQ sends opaque OpenIDs; resolve a configured or saved QQ mapping."""
+    actor = actor_id(event).strip()
+    official = platform_name(event).startswith(("qq_official", "qqofficial"))
+    if not official and re.fullmatch(r"[1-9][0-9]{4,11}", actor):
+        return actor
+    if not isinstance(bindings, (list, tuple)):
+        return None
+    key = qq_identity_key(event)
+    matches = set()
+    for entry in bindings:
+        source, sep, target = str(entry).strip().partition("=")
+        if sep and source.strip() == key:
+            target = target.strip()
+            if not re.fullmatch(r"[1-9][0-9]{4,11}", target):
+                return None
+            matches.add(target)
+    return next(iter(matches)) if actor and len(matches) == 1 else None
+
+
+async def qq_query_result(event, label, query, *args, qq_bindings=(), **kwargs):
+    qq = resolve_qq(event, qq_bindings)
+    if qq is None:
+        return event.plain_result(
+            "当前平台提供的是 OpenID 或其他用户标识，无法直接获取真实 QQ。\n"
+            "请先发送 /bind 你的QQ号，例如 /bind 1718018032（也支持 #bind）。\n"
+            "若需管理员协助，可发送 #qqid 获取绑定标识。\n"
+            "军团角色绑定仍请前往 https://dijiuren.top"
+        )
+    return await query_result(event, label, query, *args, qq, **kwargs)
 
 
 def is_group_event(event) -> bool:

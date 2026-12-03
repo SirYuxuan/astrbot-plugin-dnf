@@ -13,7 +13,10 @@ from .plugin.adapters.astrbot.commands import (
     message_text,
     platform_name,
     prevent_default_reply,
+    qq_identity_key,
+    qq_query_result,
     query_result,
+    resolve_qq,
     stop_event_propagation,
     unified_origin,
 )
@@ -22,6 +25,7 @@ from .plugin.adapters.astrbot.notifications import AstrBotGroupNotifier
 from .plugin.application import PluginApplication
 from .plugin.core.config import PluginConfig
 from .plugin.core.storage import JsonFileStore
+from .plugin.features.qq_identity.service import QqIdentityFeature
 from .plugin.features.rat.client import EVE_BINDING_HINT
 
 
@@ -29,7 +33,7 @@ from .plugin.features.rat.client import EVE_BINDING_HINT
     "yuxuandnf",
     "Sir 丶雨轩",
     "烟雨机器人插件，支持 DNF 金币比例、油价、蛋价和 EVE 查询。",
-    "v1.9",
+    "v1.10",
 )
 class DNF_Plugin(Star):
     """保留历史插件标识及入口类名，兼容已有安装。"""
@@ -37,10 +41,12 @@ class DNF_Plugin(Star):
     def __init__(self, context: Context, config=None) -> None:
         super().__init__(context)
         cfg = PluginConfig(config)
+        self._qq_bindings = cfg.get("qq_identity.bindings", [])
         store = JsonFileStore(
             StarTools.get_data_dir("yuxuandnf"),
             legacy_dir=Path(__file__).resolve().parent,
         )
+        self.qq_identity = QqIdentityFeature(store)
         self.app = PluginApplication(cfg, store, AstrBotGroupNotifier(context, cfg))
         self.app.kb_watch.set_html_renderer(self.html_render)
 
@@ -60,6 +66,8 @@ class DNF_Plugin(Star):
         "lp": "lp",
         "pap": "pap",
         "paprank": "pap_rank",
+        "qqid": "qq_id",
+        "bind": "bind_qq",
         "fitt": "fitting",
         "tr": "translate",
         "nav": "navigation",
@@ -82,7 +90,7 @@ class DNF_Plugin(Star):
     }
 
     @filter.regex(
-        r"^\s*#(?:add|help|status|金币比例|油价|蛋价|rat|subrat|info|lp|pap|paprank|fitt|tr|nav|navrs|where|fleet|timer|ship|舰船|train|kb|kbinfo|kbk|kbl|subkb|suballkb|jita|jt|col)(?:\s|$)"
+        r"^\s*#(?:add|help|status|金币比例|油价|蛋价|rat|subrat|info|lp|pap|paprank|qqid|bind|fitt|tr|nav|navrs|where|fleet|timer|ship|舰船|train|kb|kbinfo|kbk|kbl|subkb|suballkb|jita|jt|col)(?:\s|$)"
     )
     async def hash_command(self, event):
         """Compatibility entry point for deployments that use # as prefix."""
@@ -147,33 +155,44 @@ class DNF_Plugin(Star):
     @filter.command("rat")
     async def rat(self, event):
         """使用发送者 QQ 查询 RAT 接口。"""
-        yield await query_result(
-            event, "rat", self.app.rat.query, actor_id(event), error_text=EVE_BINDING_HINT
+        yield await qq_query_result(
+            event,
+            "rat",
+            self.app.rat.query,
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
+            error_text=EVE_BINDING_HINT,
         )
 
     @filter.command("subrat")
     async def subrat(self, event):
         """切换每日 23:50 的 RAT 私聊订阅。"""
-        yield await query_result(
-            event, "RAT 订阅", self.app.rat_subscription.toggle, actor_id(event)
+        yield await qq_query_result(
+            event,
+            "RAT 订阅",
+            self.app.rat_subscription.toggle,
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
         )
 
     @filter.command("info")
     async def info(self, event):
         """使用发送者 QQ 查询绑定的 EVE 用户信息。"""
-        yield await query_result(
-            event, "info", self.app.info.query, actor_id(event), error_text=EVE_BINDING_HINT
+        yield await qq_query_result(
+            event,
+            "info",
+            self.app.info.query,
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
+            error_text=EVE_BINDING_HINT,
         )
 
     @filter.command("lp")
     async def lp(self, event):
         """查询绑定 EVE 角色的 LP 收益统计，可指定角色名。"""
-        yield await query_result(
+        yield await qq_query_result(
             event,
             "LP收益",
             self.app.lp.query,
             message_text(event),
-            actor_id(event),
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
             error_text=EVE_BINDING_HINT,
         )
 
@@ -181,7 +200,38 @@ class DNF_Plugin(Star):
     async def pap(self, event):
         """按发送者 QQ 查询 PAP 余额和累计收支。"""
         prevent_default_reply(event)
-        yield await query_result(event, "PAP", self.app.pap.query, actor_id(event))
+        yield await qq_query_result(
+            event,
+            "PAP",
+            self.app.pap.query,
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
+        )
+
+    @filter.command("bind")
+    async def bind_qq(self, event):
+        """为当前平台账号保存用户填写的 QQ。"""
+        prevent_default_reply(event)
+        yield await query_result(
+            event,
+            "QQ 绑定",
+            self.qq_identity.bind,
+            message_text(event),
+            qq_identity_key(event),
+            actor_id(event),
+            self._qq_bindings,
+            direct_qq=resolve_qq(event, ()),
+            error_text="QQ 绑定保存失败，请稍后重试。",
+        )
+
+    @filter.command("qqid")
+    async def qq_id(self, event):
+        """显示当前平台的账号映射键，不允许用户自行声明 QQ 身份。"""
+        prevent_default_reply(event)
+        yield event.plain_result(
+            f"当前账号绑定标识：{qq_identity_key(event)}\n"
+            "请联系管理员核实 QQ，并在 qq_identity.bindings 中配置：\n"
+            f"{qq_identity_key(event)}=你的QQ号"
+        )
 
     @filter.command("paprank")
     async def pap_rank(self, event):
@@ -239,37 +289,45 @@ class DNF_Plugin(Star):
     @filter.command("nav")
     async def navigation(self, event):
         """为当前 QQ 绑定的 EVE 角色设置目的地航点。"""
-        yield await query_result(
+        yield await qq_query_result(
             event,
             "EVE 导航",
             self.app.navigation.query,
             message_text(event),
-            actor_id(event),
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
         )
 
     @filter.command("navrs")
     async def navigation_security_agents(self, event):
         """为绑定的全部角色或指定角色设置安全代理。"""
-        yield await query_result(
+        yield await qq_query_result(
             event,
             "EVE 安全代理",
             self.app.navigation.security_agents,
             message_text(event),
-            actor_id(event),
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
         )
 
     @filter.command("where")
     async def where(self, event):
         """按发送者 QQ 搜索已同步的 EVE 资产。"""
-        yield await query_result(
-            event, "资产位置", self.app.where.query, message_text(event), actor_id(event)
+        yield await qq_query_result(
+            event,
+            "资产位置",
+            self.app.where.query,
+            message_text(event),
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
         )
 
     @filter.command("fleet")
     async def fleet(self, event):
         """使用 QQ 绑定的主角色发送舰队邀请。"""
-        yield await query_result(
-            event, "舰队邀请", self.app.fleet.query, message_text(event), actor_id(event)
+        yield await qq_query_result(
+            event,
+            "舰队邀请",
+            self.app.fleet.query,
+            message_text(event),
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
         )
 
     @filter.command("timer")
@@ -293,12 +351,12 @@ class DNF_Plugin(Star):
     async def ship_training(self, event):
         """查询发送者绑定角色驾驶舰船所需的立即训练时间。"""
         prevent_default_reply(event)
-        yield await query_result(
+        yield await qq_query_result(
             event,
             "舰船训练",
             self.app.ship_training.query,
             message_text(event),
-            actor_id(event),
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
             error_text=EVE_BINDING_HINT,
         )
 
@@ -352,11 +410,11 @@ class DNF_Plugin(Star):
     @filter.command("subkb")
     async def subkb(self, event):
         """在群聊中订阅或取消军团 KB 私聊通知。"""
-        yield await query_result(
+        yield await qq_query_result(
             event,
             "KB 订阅",
             self.app.kb_watch.toggle,
-            actor_id(event),
+            qq_bindings=self.qq_identity.bindings(self._qq_bindings),
             is_group=is_group_event(event),
         )
 

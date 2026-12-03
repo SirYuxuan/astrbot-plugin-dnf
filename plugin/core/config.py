@@ -2,6 +2,7 @@ from copy import deepcopy
 from typing import Any
 
 DEFAULT_CONFIG = {
+    "qq_identity": {"bindings": []},
     "platform": {
         "name": "aiocqhttp",
     },
