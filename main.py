@@ -22,6 +22,7 @@ from .plugin.adapters.astrbot.commands import (
 )
 from .plugin.adapters.astrbot.kb_assessment import session_commentator
 from .plugin.adapters.astrbot.notifications import AstrBotGroupNotifier
+from .plugin.adapters.astrbot.qa_reply import QaReplySender
 from .plugin.application import PluginApplication
 from .plugin.core.config import PluginConfig
 from .plugin.core.storage import JsonFileStore
@@ -33,7 +34,7 @@ from .plugin.features.rat.client import EVE_BINDING_HINT
     "yuxuandnf",
     "Sir 丶雨轩",
     "烟雨机器人插件，支持 DNF 金币比例、油价、蛋价和 EVE 查询。",
-    "v1.10",
+    "v1.11",
 )
 class DNF_Plugin(Star):
     """保留历史插件标识及入口类名，兼容已有安装。"""
@@ -41,6 +42,7 @@ class DNF_Plugin(Star):
     def __init__(self, context: Context, config=None) -> None:
         super().__init__(context)
         cfg = PluginConfig(config)
+        self.qa_replies = QaReplySender(cfg)
         self._qq_bindings = cfg.get("qq_identity.bindings", [])
         store = JsonFileStore(
             StarTools.get_data_dir("yuxuandnf"),
@@ -108,7 +110,7 @@ class DNF_Plugin(Star):
 
     @filter.command("add")
     async def qa_add(self, event):
-        """添加或更新自定义问答：/add .xx 解答内容。"""
+        """添加或更新自定义问答：/add .xx 解答内容，支持 Markdown。"""
         prevent_default_reply(event)
         stop_event_propagation(event)
         yield await query_result(event, "问答保存", self.app.qa.add, message_text(event))
@@ -123,7 +125,9 @@ class DNF_Plugin(Star):
         if answer is not None:
             prevent_default_reply(event)
             stop_event_propagation(event)
-            yield event.plain_result(answer)
+            result = await self.qa_replies.reply(event, message_text(event), answer)
+            if result is not None:
+                yield result
 
     @filter.command("help")
     async def help(self, event):

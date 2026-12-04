@@ -573,5 +573,37 @@
         "hint": "每项格式为 平台实例ID:OpenID=真实QQ号。用户发送 #qqid 获取左侧标识。请核实身份后配置；官方 OpenID 无法直接换算 QQ。"
       }
     }
+  },
+  "qa_reply": {
+    "description": "自定义问答 Markdown 与按钮",
+    "hint": "所有 /add 保存的答案在 QQ 官方群聊/单聊按 Markdown 发送；其他平台或明确拒绝时使用普通文字。",
+    "type": "object",
+    "items": {
+      "enabled": {
+        "description": "启用 QQ Markdown 回复",
+        "type": "bool",
+        "default": true
+      },
+      "links": {
+        "description": "问答链接按钮",
+        "hint": "每行格式：.关键词|按钮文字|https://地址。同一问题最多 5 个按钮；文字最多 10 字。清空列表可移除全部按钮。",
+        "type": "list",
+        "default": [
+          ".ad|制造下单|https://eden.oofo.cc/m"
+        ]
+      },
+      "markdown_template_id": {
+        "description": "Markdown 模板 ID",
+        "hint": "留空使用原生 Markdown；仅有模板权限时填写已审核模板 ID。需在 QQ 平台开通对应能力及 URL 白名单。",
+        "type": "string",
+        "default": ""
+      },
+      "markdown_text_param": {
+        "description": "模板正文参数名",
+        "hint": "模板正文使用 {{.text}} 时填 text。仅设置模板 ID 后生效。",
+        "type": "string",
+        "default": "text"
+      }
+    }
   }
 }

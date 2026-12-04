@@ -2,6 +2,12 @@ from copy import deepcopy
 from typing import Any
 
 DEFAULT_CONFIG = {
+    "qa_reply": {
+        "enabled": True,
+        "links": [".ad|制造下单|https://eden.oofo.cc/m"],
+        "markdown_template_id": "",
+        "markdown_text_param": "text",
+    },
     "qq_identity": {"bindings": []},
     "platform": {
         "name": "aiocqhttp",

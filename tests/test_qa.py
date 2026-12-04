@@ -40,3 +40,11 @@ class QaTests(unittest.IsolatedAsyncioTestCase):
                     await qa.add("/add .xx 新答案")
             self.assertEqual(qa.answer(".xx"), "旧答案")
             self.assertEqual(QaFeature(store).answer(".xx"), "旧答案")
+
+    async def test_add_preserves_markdown_for_rendering(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = JsonFileStore(directory)
+            qa = QaFeature(store)
+            markdown = "**广告**\n\n- 收矿：Yuxan Trade\n- [制造下单](https://eden.oofo.cc/m)"
+            await qa.add("/add .ad " + markdown)
+            self.assertEqual(QaFeature(store).answer(".ad"), markdown)

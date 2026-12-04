@@ -310,6 +310,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                         [x async for x in plugin.qa_answer(qa_event)], ["解答  答\n第二行"]
                     )
                     qa_event.stop_event.assert_called_once_with()
+                    with patch.object(
+                        plugin.qa_replies, "reply", new=AsyncMock(return_value=None)
+                    ) as rich_reply:
+                        self.assertEqual([x async for x in plugin.qa_answer(qa_event)], [])
+                        rich_reply.assert_awaited_once_with(qa_event, ".xx", "解答  答\n第二行")
                     qa_event.stop_event.reset_mock()
                     qa_event.message_str = ".不存在"
                     self.assertEqual([x async for x in plugin.qa_answer(qa_event)], [])
