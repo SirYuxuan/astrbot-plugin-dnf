@@ -1,4 +1,55 @@
 {
+  "nacos": {
+    "description": "Nacos 动态配置",
+    "type": "object",
+    "items": {
+      "enabled": {
+        "description": "启用 Nacos",
+        "type": "bool",
+        "default": false
+      },
+      "server_url": {
+        "description": "Nacos 服务地址",
+        "type": "string",
+        "default": "https://nacos.oofo.cc"
+      },
+      "namespace_id": {
+        "description": "命名空间 ID",
+        "type": "string",
+        "default": "astrbot"
+      },
+      "group": {
+        "description": "配置分组",
+        "type": "string",
+        "default": "ASTRBOT"
+      },
+      "data_id": {
+        "description": "配置 Data ID",
+        "type": "string",
+        "default": "yuxuandnf.yml"
+      },
+      "username": {
+        "description": "用户名",
+        "type": "string",
+        "default": "nacos"
+      },
+      "password": {
+        "description": "密码",
+        "type": "string",
+        "default": ""
+      },
+      "auto_reload": {
+        "description": "自动检查配置",
+        "type": "bool",
+        "default": true
+      },
+      "poll_interval_seconds": {
+        "description": "检查间隔（秒，至少30）",
+        "type": "int",
+        "default": 60
+      }
+    }
+  },
   "platform": {
     "description": "平台配置",
     "hint": "用于主动推送消息的平台适配。",
@@ -40,6 +91,12 @@
         "hint": "金币均价变化达到多少万金币时推送。",
         "type": "float",
         "default": 2.0
+      },
+      "notify_umo": {
+        "description": "推送会话 UMO",
+        "hint": "填写后优先发送到该 AstrBot 会话，留空使用旧版 OneBot 群号。",
+        "type": "string",
+        "default": ""
       }
     }
   },
@@ -73,6 +130,12 @@
         "hint": "每日检查小时，范围 0-23。",
         "type": "int",
         "default": 8
+      },
+      "notify_umo": {
+        "description": "推送会话 UMO",
+        "hint": "填写后优先发送到该 AstrBot 会话，留空使用旧版 OneBot 群号。",
+        "type": "string",
+        "default": ""
       }
     }
   },
@@ -110,6 +173,12 @@
         "hint": "蛋价查询和推送最多展示条数。",
         "type": "int",
         "default": 10
+      },
+      "notify_umo": {
+        "description": "推送会话 UMO",
+        "hint": "填写后优先发送到该 AstrBot 会话，留空使用旧版 OneBot 群号。",
+        "type": "string",
+        "default": ""
       }
     }
   },
@@ -312,6 +381,12 @@
         "hint": "DT 提醒和开服通知发送到这个群。",
         "type": "int",
         "default": 101344113
+      },
+      "notify_umo": {
+        "description": "推送会话 UMO",
+        "hint": "填写 AstrBot 会话 UMO 后，DT 消息发送到该会话；留空则使用推送群号。",
+        "type": "string",
+        "default": ""
       },
       "poll_interval_seconds": {
         "description": "开服检测间隔",
@@ -537,31 +612,6 @@
       }
     }
   },
-  "pap": {
-    "description": "EVE PAP 查询",
-    "hint": "/pap 使用发送者 QQ；/paprank 查询累计获得 Top10。",
-    "type": "object",
-    "items": {
-      "user_url": {
-        "description": "个人 PAP 接口",
-        "hint": "{qq} 替换为发送者 QQ。",
-        "type": "string",
-        "default": "https://dijiuren.top/api/game/eve/public/pap/users/by-qq/{qq}"
-      },
-      "ranking_url": {
-        "description": "累计获得排行榜接口",
-        "hint": "公开 Top10 接口。",
-        "type": "string",
-        "default": "https://dijiuren.top/api/game/eve/public/pap/ranking"
-      },
-      "request_timeout_seconds": {
-        "description": "请求超时",
-        "hint": "单次请求超时秒数。",
-        "type": "int",
-        "default": 15
-      }
-    }
-  },
   "qq_identity": {
     "description": "用户 QQ 身份映射",
     "type": "object",
@@ -603,6 +653,66 @@
         "hint": "模板正文使用 {{.text}} 时填 text。仅设置模板 ID 后生效。",
         "type": "string",
         "default": "text"
+      }
+    }
+  },
+  "weknora": {
+    "description": "WeKnora Agent 兜底回复",
+    "hint": "以 / 开头且未匹配指令的问题交给 Agent；按用户和消息来源复用会话。",
+    "type": "object",
+    "items": {
+      "enabled": {
+        "description": "启用未匹配 / 指令的 Agent 回复",
+        "type": "bool",
+        "default": false
+      },
+      "base_url": {
+        "description": "WeKnora API 地址",
+        "type": "string",
+        "default": "https://rag.oofo.cc/api/v1"
+      },
+      "api_key": {
+        "description": "API Key（留空读取环境变量 WEKNORA_API_KEY）",
+        "type": "string",
+        "default": ""
+      },
+      "agent_id": {
+        "description": "Agent ID（默认烟雨机器人）",
+        "type": "string",
+        "default": "6ea376a5-b1f1-4979-a1fd-10f82ea1b258"
+      },
+      "request_timeout_seconds": {
+        "description": "请求超时秒数",
+        "type": "int",
+        "default": 120
+      }
+    }
+  },
+  "dkp": {
+    "description": "EVE DKP 查询",
+    "type": "object",
+    "items": {
+      "url": {
+        "description": "联盟月度 DKP 排行榜接口",
+        "type": "string",
+        "default": "https://go.cs-eve.com/dkp/rankings/monthly"
+      },
+      "request_timeout_seconds": {
+        "description": "请求超时秒数",
+        "type": "int",
+        "default": 15
+      },
+      "token": {
+        "description": "联盟 API Bearer Token",
+        "hint": "仅保存在管理员配置中；留空读取 DKP_API_TOKEN。",
+        "type": "string",
+        "default": "",
+        "obvious": false
+      },
+      "scope_id": {
+        "description": "联盟管理范围 ID（X-Management-Scope）",
+        "type": "string",
+        "default": "19a86cef-1649-44d3-877f-52b5b6e836c8"
       }
     }
   }

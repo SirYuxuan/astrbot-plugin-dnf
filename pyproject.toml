@@ -1,9 +1,13 @@
 [project]
 name = "astrbot-plugin-dnf"
-version = "1.11.0"
+version = "1.23.0"
 description = "AstrBot 查询插件：DNF 金币比例、油价、蛋价及 EVE 查询"
 requires-python = ">=3.10"
-dependencies = ["redis", "requests"]
+dependencies = [
+    "pyyaml>=6.0.4",
+    "redis",
+    "requests",
+]
 
 [dependency-groups]
 dev = ["ruff"]

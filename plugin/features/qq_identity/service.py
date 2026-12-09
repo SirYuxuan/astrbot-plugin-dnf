@@ -2,14 +2,14 @@
 
 import re
 
-from ...core.storage import JsonFileStore
+from ...core.storage import StateStore
 
 
 class QqIdentityFeature:
     FILENAME = "qq_identity_bindings.json"
     USAGE = "用法：/bind QQ号，例如 /bind 1718018032（也支持 #bind）"
 
-    def __init__(self, store: JsonFileStore):
+    def __init__(self, store: StateStore):
         self.store = store
         saved = store.load(self.FILENAME, {})
         self.entries = {
@@ -52,4 +52,4 @@ class QqIdentityFeature:
         entries = {**self.entries, identity_key: qq}
         self.store.save(self.FILENAME, entries)
         self.entries = entries
-        return f"已绑定 QQ：{qq}\n现在可以使用 /pap、/rat、/info 等指令。\n角色仍需在 https://dijiuren.top 绑定。"
+        return f"已绑定 QQ：{qq}\n现在可以使用 /rat、/info 等指令。\n角色仍需在 https://dijiuren.top 绑定。"

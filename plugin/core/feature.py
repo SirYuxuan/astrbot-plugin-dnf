@@ -1,6 +1,6 @@
 from .config import PluginConfig
-from .notifications import GroupNotifier
-from .storage import JsonFileStore
+from .notifications import NotificationSender
+from .storage import StateStore
 
 
 class MonitorFeature:
@@ -8,7 +8,7 @@ class MonitorFeature:
 
     name: str
 
-    def __init__(self, config: PluginConfig, store: JsonFileStore, notifier: GroupNotifier):
+    def __init__(self, config: PluginConfig, store: StateStore, notifier: NotificationSender):
         self.config = config
         self.store = store
         self.notifier = notifier
@@ -18,6 +18,11 @@ class MonitorFeature:
         return bool(self.config.get(f"{self.name}.monitor_enabled", True))
 
     async def notify(self, message: str) -> bool:
+        session = str(self.config.get(f"{self.name}.notify_umo", "")).strip()
+        if session:
+            sender = getattr(self.notifier, "send_session", None)
+            if callable(sender):
+                return await sender(session, message)
         return await self.notifier.send_group(
             int(self.config.get(f"{self.name}.notify_group_id")), message
         )

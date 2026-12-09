@@ -1,9 +1,12 @@
 """组合根：只在这里装配功能及共享依赖，不负责框架事件处理。"""
 
 from .core.config import PluginConfig
-from .core.notifications import GroupNotifier
+from .core.notifications import NotificationSender
 from .core.runtime import FeatureRuntime
-from .core.storage import JsonFileStore
+from .core.storage import StateStore
+from .core.subscriptions import SubscriptionRepository
+from .features.dkp.client import DkpClient
+from .features.dkp.service import DkpFeature
 from .features.egg.service import EggFeature
 from .features.eve.catalog import EveCatalog
 from .features.eve.chart import PriceChartRenderer
@@ -36,8 +39,6 @@ from .features.lp.service import LpFeature
 from .features.navigation.client import WaypointClient
 from .features.navigation.service import NavigationFeature
 from .features.oil.service import OilFeature
-from .features.pap.client import PapClient
-from .features.pap.service import PapFeature
 from .features.qa.service import QaFeature
 from .features.rat.client import RatClient
 from .features.rat.service import RatFeature, RatSubscriptionFeature
@@ -48,14 +49,24 @@ from .features.ship_training.service import ShipTrainingFeature
 from .features.timer.service import TimerFeature
 from .features.translate.client import TranslateClient
 from .features.translate.service import TranslateFeature
+from .features.weknora.service import WeknoraFeature
 from .features.where.client import AssetSearchClient
 from .features.where.service import WhereFeature
 
 
 class PluginApplication:
-    def __init__(self, config: PluginConfig, store: JsonFileStore, notifier: GroupNotifier):
+    def __init__(self, config: PluginConfig, store: StateStore, notifier: NotificationSender):
+        self.subscriptions = SubscriptionRepository(store)
+        self.subscriptions.migrate_legacy(config)
+        self.weknora = WeknoraFeature(config, store)
         self.gold = GoldFeature(config, store, notifier)
         self.help = HelpFeature()
+        self.dkp = DkpFeature(DkpClient(
+            url=str(config.get("dkp.url", DkpClient.DEFAULT_URL)),
+            timeout=int(config.get("dkp.request_timeout_seconds", 15)),
+            token=str(config.get("dkp.token", "")),
+            scope_id=str(config.get("dkp.scope_id", "")),
+        ), store)
         self.qa = QaFeature(store)
         self.fitting = FittingFeature(FittingClient())
         self.oil = OilFeature(config, store, notifier)
@@ -66,7 +77,7 @@ class PluginApplication:
                 timeout=int(config.get("rat.request_timeout_seconds", 10)),
             )
         )
-        self.rat_subscription = RatSubscriptionFeature(config, store, notifier, self.rat)
+        self.rat_subscription = RatSubscriptionFeature(config, store, notifier, self.rat, subscriptions=self.subscriptions)
         self.info = InfoFeature(
             InfoClient(
                 url=str(config.get("info.url", InfoClient.DEFAULT_URL)),
@@ -104,13 +115,6 @@ class PluginApplication:
             )
         )
         self.timer = TimerFeature()
-        self.pap = PapFeature(
-            PapClient(
-                user_url=str(config.get("pap.user_url", PapClient.USER_URL)),
-                ranking_url=str(config.get("pap.ranking_url", PapClient.RANKING_URL)),
-                timeout=int(config.get("pap.request_timeout_seconds", 15)),
-            )
-        )
         self.ship = ShipFeature(
             ShipClient(
                 info_url=str(config.get("ship.info_url", ShipClient.DEFAULT_INFO_URL)),
@@ -221,6 +225,7 @@ class PluginApplication:
             kb_client,
             catalog,
             renderer=self.kb.renderer,
+            subscriptions=self.subscriptions,
         )
         self.runtime = FeatureRuntime(
             (self.gold, self.oil, self.egg, self.eve_dt, self.kb_watch, self.rat_subscription)

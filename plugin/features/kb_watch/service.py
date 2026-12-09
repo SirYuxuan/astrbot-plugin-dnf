@@ -8,6 +8,8 @@ from typing import Any
 import requests
 
 from ...core.feature import MonitorFeature
+from ...core.identity import NotificationTarget
+from ...core.subscriptions import SubscriptionRepository
 from ..eve.catalog import EveCatalog
 from ..kb.renderer import KbKillmailRenderer
 from .client import ZkillLiveClient
@@ -29,22 +31,17 @@ class KbWatchFeature(MonitorFeature):
         catalog: EveCatalog,
         *,
         renderer: KbKillmailRenderer | None = None,
+        subscriptions=None,
     ):
         super().__init__(config, store, notifier)
+        self.subscriptions = subscriptions or SubscriptionRepository(store)
+        self.subscriptions.migrate_legacy(config)
         self.client = client
         self.catalog = catalog
         self.renderer = renderer or KbKillmailRenderer(client, catalog)
         self.html_renderer = None
         raw = self.store.load("kb_watch_state.json", {})
         self.state: dict[str, Any] = raw if isinstance(raw, dict) else {}
-        if "subscriber_qq_ids" not in self.state:
-            configured = self.config.get("kb_watch.subscriber_qq_ids", [])
-            subscribers = configured if isinstance(configured, list) else []
-            self.state["subscriber_qq_ids"] = self._valid_subscribers(subscribers)
-            self._save_state()
-        if "alliance_session_origins" not in self.state:
-            self.state["alliance_session_origins"] = []
-            self._save_state()
 
     def set_html_renderer(self, renderer) -> None:
         self.html_renderer = renderer
@@ -59,57 +56,149 @@ class KbWatchFeature(MonitorFeature):
 
     @property
     def subscribers(self) -> list[int]:
-        return self._valid_subscribers(self.state.get("subscriber_qq_ids", []))
+        return sorted(
+            {
+                int(record["qq"])
+                for _, record in self.subscriptions.records("kb")
+                if record.get("qq") and record["target"]["platform"] == "aiocqhttp"
+            }
+        )
 
     @property
     def alliance_sessions(self) -> list[str]:
-        value = self.state.get("alliance_session_origins", [])
-        if not isinstance(value, list):
-            return []
-        return sorted({str(item).strip() for item in value if str(item).strip()})
+        return sorted(
+            {
+                NotificationTarget.from_dict(record["target"]).umo
+                for _, record in self.subscriptions.records("alliance_kb")
+            }
+        )
 
     async def toggle(self, qq: str, *, is_group: bool) -> str:
+        """Compatibility wrapper for older integrations with numeric OneBot QQs."""
         if not is_group:
             return "请在群聊中使用 /subkb"
-        qq = qq.strip()
-        if not re.fullmatch(r"[1-9]\d{4,11}", qq):
+        if not re.fullmatch(r"[1-9]\d{4,11}", qq.strip()):
             return "无法获取有效的用户 QQ"
-        user_id = int(qq)
-        subscribers = self.subscribers
-        if user_id in subscribers:
-            subscribers.remove(user_id)
-            self.state["subscriber_qq_ids"] = subscribers
-            self._save_state()
-            return "已取消军团 KB 私聊订阅。"
-        subscribers.append(user_id)
-        self.state["subscriber_qq_ids"] = sorted(set(subscribers))
-        self._save_state()
-        return "军团 KB 订阅成功，记录将推送至 QQ 私聊，请先添加机器人好友。"
+        target = NotificationTarget("aiocqhttp", "", "FriendMessage", qq.strip())
+        enabled = self.subscriptions.toggle("kb", target, qq=qq.strip())
+        return (
+            "军团 KB 订阅成功，记录将推送至 QQ 私聊，请先添加机器人好友。"
+            if enabled
+            else "已取消军团 KB 私聊订阅。"
+        )
 
-    async def toggle_alliance(self, session: str, *, platform_name: str, is_group: bool) -> str:
-        if platform_name.casefold() != "kook":
+    async def toggle_alliance(self, session, *, platform_name, is_group):
+        """Compatibility wrapper; new commands accept all supported group platforms."""
+        if platform_name.casefold() != "kook" or not is_group:
             return "请在 KOOK 频道中使用 /suballkb"
-        if not is_group:
-            return "请在 KOOK 频道中使用 /suballkb"
-        session = session.strip()
-        if not session:
+        if not session.strip():
             return "无法获取当前 KOOK 频道会话"
-        sessions = self.alliance_sessions
-        if session in sessions:
-            sessions.remove(session)
-            self.state["alliance_session_origins"] = sessions
-            self._save_state()
-            return "已取消当前 KOOK 频道的联盟 KB 订阅。"
-        sessions.append(session)
-        self.state["alliance_session_origins"] = sorted(set(sessions))
-        self._save_state()
-        return "联盟 KB 订阅成功，击杀和损失将推送至当前 KOOK 频道。"
+        enabled = self.subscriptions.toggle(
+            "alliance_kb", NotificationTarget.from_umo(session, "kook")
+        )
+        return (
+            "联盟 KB 订阅成功，击杀和损失将推送至当前 KOOK 频道。"
+            if enabled
+            else "已取消当前 KOOK 频道的联盟 KB 订阅。"
+        )
+
+    async def subscribe(self, identity, *, alliance=False):
+        if alliance:
+            target = identity.session
+            if target.message_type != "GroupMessage":
+                return "请在群聊或频道中订阅联盟 KB。"
+        elif identity.platform == "aiocqhttp":
+            if identity.session.message_type != "GroupMessage":
+                return "请在群聊中使用 /subkb"
+            target = identity.private_target()
+        else:
+            target = identity.session
+        enabled = self.subscriptions.toggle(
+            "alliance_kb" if alliance else "kb",
+            target,
+            qq=identity.qq,
+            owner=identity.binding_key,
+        )
+        if not enabled:
+            return "已取消当前目标的 KB 订阅。"
+        destination = "当前群或频道" if target.message_type == "GroupMessage" else "机器人私聊"
+        return f"KB 订阅成功，后续战报将推送到{destination}。"
+
+    async def _drain_notifications(self):
+        for item_id, item, record in self.subscriptions.pending():
+            if record is None:
+                self.subscriptions.acknowledge(item_id)
+                continue
+            try:
+                target = NotificationTarget.from_dict(record["target"])
+                package, event_type = item["payload"]["package"], item["payload"]["event"]
+                sent = False
+                if target.platform == "kook":
+                    card = await asyncio.to_thread(
+                        self._formatter().format_card, package, event_type
+                    )
+                    try:
+                        sent = await self.notifier.send(target, card=card)
+                    except Exception:
+                        logger.warning("KB 卡片发送失败，尝试文字降级")
+                if not sent and target.platform != "kook" and callable(self.html_renderer):
+                    try:
+                        markup = await asyncio.to_thread(self.renderer.render, package, event_type)
+                        image = await self.html_renderer(
+                            markup,
+                            {},
+                            return_url=False,
+                            options=self.renderer.image_render_options(markup),
+                        )
+                        if image:
+                            sent = await self.notifier.send(target, image=str(image))
+                    except Exception:
+                        logger.warning("KB 图片发送失败，尝试文字降级")
+                if not sent:
+                    text = await asyncio.to_thread(
+                        self._formatter().format_text, package, event_type
+                    )
+                    sent = await self.notifier.send(target, text)
+                if sent:
+                    self.subscriptions.acknowledge(item_id)
+                else:
+                    self.subscriptions.defer(item_id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.subscriptions.defer(item_id)
+                logger.exception("KB 通知发送失败，保留待发送记录")
+
+    async def _queue_notifications(
+        self, package, corporation_event, alliance_event, restricted_loss
+    ):
+        for topic, event in [("kb", corporation_event), ("alliance_kb", alliance_event)]:
+            for key, record in self.subscriptions.records(topic):
+                if restricted_loss:
+                    # Restricted losses must never reach a public group/channel.
+                    target = NotificationTarget.from_dict(record["target"])
+                    if (
+                        str(record.get("qq")) != str(self.YUXAN_LOSS_RECIPIENT)
+                        or target.message_type != "FriendMessage"
+                    ):
+                        continue
+                    event = corporation_event or alliance_event
+                if event:
+                    self.subscriptions.enqueue(
+                        key, str(package["killmail_id"]), {"package": package, "event": event}
+                    )
+        await self._drain_notifications()
 
     async def run(self) -> None:
         while True:
             try:
-                has_corporation_target = bool(self.subscribers) and self.corporation_id > 0
-                has_alliance_target = bool(self.alliance_sessions) and self.alliance_id > 0
+                await self._drain_notifications()
+                has_corporation_target = (
+                    bool(self.subscriptions.records("kb")) and self.corporation_id > 0
+                )
+                has_alliance_target = (
+                    bool(self.subscriptions.records("alliance_kb")) and self.alliance_id > 0
+                )
                 if not has_corporation_target and not has_alliance_target:
                     await asyncio.sleep(30)
                     continue
@@ -153,43 +242,8 @@ class KbWatchFeature(MonitorFeature):
         restricted_loss = await asyncio.to_thread(
             self._is_restricted_loss, package, corporation_event, alliance_event
         )
-        matched = False
-        private_event = (
-            (corporation_event or alliance_event) if restricted_loss else corporation_event
-        )
-        recipients = [self.YUXAN_LOSS_RECIPIENT] if restricted_loss else self.subscribers
-        if private_event and recipients:
-            matched = True
-            await self._send_private_record(package, private_event, recipients)
-        if alliance_event and self.alliance_sessions and not restricted_loss:
-            matched = True
-            card = await asyncio.to_thread(self._formatter().format_card, package, alliance_event)
-            fallback = None
-            for session in self.alliance_sessions:
-                try:
-                    sent = await self.notifier.send_session_card(session, card)
-                    if not sent:
-                        if fallback is None:
-                            fallback = await asyncio.to_thread(
-                                self._formatter().format_text, package, alliance_event
-                            )
-                        sent = await self.notifier.send_session(session, fallback)
-                    if not sent:
-                        logger.warning("联盟 KB KOOK 推送平台不可用: session=%s", session)
-                except Exception:
-                    logger.exception("联盟 KB KOOK 卡片推送失败，尝试文字降级: session=%s", session)
-                    try:
-                        if fallback is None:
-                            fallback = await asyncio.to_thread(
-                                self._formatter().format_text, package, alliance_event
-                            )
-                        await self.notifier.send_session(session, fallback)
-                    except Exception:
-                        logger.exception("联盟 KB KOOK 文字推送失败: session=%s", session)
-        if not matched:
-            return
-        seen = (self._seen_ids() + [killmail_id])[-500:]
-        self.state["seen_killmail_ids"] = seen
+        await self._queue_notifications(package, corporation_event, alliance_event, restricted_loss)
+        self.state["seen_killmail_ids"] = (self._seen_ids() + [killmail_id])[-500:]
         self._save_state()
 
     def _is_restricted_loss(
@@ -248,41 +302,6 @@ class KbWatchFeature(MonitorFeature):
 
     def _formatter(self) -> KbWatchFormatter:
         return KbWatchFormatter(self.client, self.catalog)
-
-    async def _send_private_record(
-        self, package: dict[str, Any], event_type: str, recipients: list[int]
-    ) -> None:
-        rendered = ""
-        if callable(self.html_renderer):
-            try:
-                markup = await asyncio.to_thread(self.renderer.render, package, event_type)
-                rendered = await self.html_renderer(
-                    markup,
-                    {},
-                    return_url=False,
-                    options=self.renderer.image_render_options(markup),
-                )
-                rendered = str(rendered or "")
-            except Exception:
-                logger.exception("KB 图片通知渲染失败，降级为文字: event=%s", event_type)
-
-        message: str | None = None
-        for user_id in recipients:
-            try:
-                sent = False
-                send_image = getattr(self.notifier, "send_private_image", None)
-                if rendered and callable(send_image):
-                    sent = await send_image(user_id, rendered)
-                if not sent:
-                    if message is None:
-                        message = await asyncio.to_thread(
-                            self._formatter().format_text, package, event_type
-                        )
-                    sent = await self.notifier.send_private(user_id, message)
-                if not sent:
-                    logger.warning("KB 私聊推送平台不可用: qq=%s", user_id)
-            except Exception:
-                logger.exception("KB 私聊推送失败: qq=%s", user_id)
 
     def _seen_ids(self) -> list[int]:
         value = self.state.get("seen_killmail_ids", [])

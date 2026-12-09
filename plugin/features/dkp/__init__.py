@@ -1,0 +1,1 @@
+"""Personal DKP query."""

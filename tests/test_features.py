@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from plugin.application import PluginApplication
 from plugin.core.config import PluginConfig
+from plugin.core.identity import NotificationTarget
 from plugin.core.storage import JsonFileStore
 from plugin.features.egg.client import parse_egg_args
 from plugin.features.eve.catalog import EveType
@@ -266,6 +267,21 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
         self.notifier.send_group.assert_not_awaited()
         client.status.assert_called_once_with()
 
+    async def test_eve_dt_can_notify_an_astrbot_umo_session(self):
+        client = Mock()
+        feature = EveDowntimeFeature(
+            PluginConfig({"eve_dt": {"notify_umo": "default_bot:GroupMessage:group-openid"}}),
+            self.store,
+            self.notifier,
+            client,
+        )
+        beijing = dt.timezone(dt.timedelta(hours=8))
+        await feature._tick(dt.datetime(2026, 10, 9, 18, 55, tzinfo=beijing))
+        self.notifier.send_session.assert_awaited_once_with(
+            "default_bot:GroupMessage:group-openid", "5分钟后游戏DT。"
+        )
+        self.notifier.send_group.assert_not_awaited()
+
     async def test_eve_dt_retries_stale_status_in_30_seconds(self):
         client = Mock()
         client.status.return_value = EveServerStatus(
@@ -392,7 +408,7 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
             2123456789: "Target Pilot",
             30000142: "Jita",
         }
-        self.notifier.send_private.return_value = True
+        self.notifier.send.return_value = True
         package = {
             "killmail_id": 139000001,
             "esi": {
@@ -408,8 +424,8 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
             "zkb": {"totalValue": 1_250_000_000},
         }
         await feature._process_package(package)
-        message = self.notifier.send_private.await_args.args[1]
-        self.notifier.send_private.assert_awaited_once_with(1718018032, message)
+        message = self.notifier.send.await_args.args[1]
+        self.notifier.send.assert_awaited_once_with(NotificationTarget("aiocqhttp", "", "FriendMessage", "1718018032"), message)
         self.assertIn("【军团 KB 击杀】", message)
         self.assertIn("角色：Target Pilot", message)
         self.assertIn("舰船：毒蜥级", message)
@@ -419,7 +435,7 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("https://zkillboard.com/kill/139000001/", message)
 
         await feature._process_package(package)
-        self.notifier.send_private.assert_awaited_once()
+        self.notifier.send.assert_awaited_once()
 
     def test_kb_watch_classifies_loss_and_internal_kill(self):
         feature = self.app.kb_watch
@@ -441,13 +457,13 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
     async def test_kb_watch_pushes_alliance_activity_only_to_kook(self):
         feature = self.app.kb_watch
         session = "kook:GroupMessage:channel-1"
-        feature.state["alliance_session_origins"] = [session]
+        await feature.toggle_alliance(session, platform_name="kook", is_group=True)
         feature.client = Mock()
         feature.client.names.return_value = {
             2123456789: "Alliance Target",
             30000142: "Jita",
         }
-        self.notifier.send_session_card.return_value = True
+        self.notifier.send.return_value = True
         package = {
             "killmail_id": 139000002,
             "esi": {
@@ -471,8 +487,8 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
             "zkb": {"totalValue": 500_000_000},
         }
         await feature._process_package(package)
-        card = self.notifier.send_session_card.await_args.args[1]
-        self.notifier.send_session_card.assert_awaited_once_with(session, card)
+        card = self.notifier.send.await_args.kwargs["card"]
+        self.notifier.send.assert_awaited_once_with(NotificationTarget.from_umo(session, "kook"), card=card)
         self.notifier.send_session.assert_not_awaited()
         self.notifier.send_private.assert_not_awaited()
         self.assertEqual(card["theme"], "success")

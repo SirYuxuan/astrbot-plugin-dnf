@@ -16,61 +16,40 @@ from plugin.core.config import PluginConfig
 
 class AdapterTests(unittest.IsolatedAsyncioTestCase):
     async def test_notifier_resolves_configured_platform(self):
-        client = SimpleNamespace(send_group_msg=AsyncMock(), send_private_msg=AsyncMock())
-        platform = SimpleNamespace(
-            meta=lambda: SimpleNamespace(name="aiocqhttp"), get_client=lambda: client
-        )
-        context = SimpleNamespace(
-            platform_manager=SimpleNamespace(get_insts=lambda: [platform]),
-            send_message=AsyncMock(return_value=True),
-        )
-        notifier = AstrBotGroupNotifier(context, PluginConfig())
-        self.assertTrue(await notifier.send_group(123, "测试"))
-        client.send_group_msg.assert_awaited_once_with(group_id=123, message="测试")
-        self.assertTrue(await notifier.send_private(456, "私聊测试"))
-        client.send_private_msg.assert_awaited_once_with(user_id=456, message="私聊测试")
-
         class MessageChain:
-            def message(self, text):
-                self.text = text
-                return self
-
-        event_module = ModuleType("astrbot.api.event")
-        event_module.MessageChain = MessageChain
-        with patch.dict(sys.modules, {"astrbot.api.event": event_module}):
-            self.assertTrue(await notifier.send_session("kook:GroupMessage:channel-1", "KB"))
-        chain = context.send_message.await_args.args[1]
-        context.send_message.assert_awaited_once_with("kook:GroupMessage:channel-1", chain)
-        self.assertEqual(chain.text, "KB")
-
-        class CardMessageChain:
             def __init__(self):
                 self.chain = []
-
-        event_module.MessageChain = CardMessageChain
+            def message(self, text):
+                self.chain.append(("text", text))
+                return self
+        context = SimpleNamespace(
+            platform_manager=SimpleNamespace(get_insts=lambda: [SimpleNamespace(
+                meta=lambda: SimpleNamespace(name="aiocqhttp", id="onebot-1"),
+            )]), send_message=AsyncMock(return_value=True),
+        )
+        event_module = ModuleType("astrbot.api.event")
+        event_module.MessageChain = MessageChain
         api_module = ModuleType("astrbot.api")
         api_module.message_components = SimpleNamespace(
             Json=lambda data: ("json", data),
-            Image=SimpleNamespace(
-                fromFileSystem=lambda path: ("image-file", path),
-                fromURL=lambda url: ("image-url", url),
-            ),
+            Image=SimpleNamespace(fromFileSystem=lambda p: ("file", p), fromURL=lambda p: ("url", p)),
         )
-        with patch.dict(
-            sys.modules,
-            {"astrbot.api": api_module, "astrbot.api.event": event_module},
-        ):
-            self.assertTrue(
-                await notifier.send_session_card("kook:GroupMessage:channel-1", {"type": "card"})
-            )
+        notifier = AstrBotGroupNotifier(context, PluginConfig())
+        with patch.dict(sys.modules, {"astrbot.api": api_module, "astrbot.api.event": event_module}):
+            self.assertTrue(await notifier.send_group(123, "群消息"))
+            self.assertEqual(context.send_message.await_args.args[0], "onebot-1:GroupMessage:123")
+            self.assertTrue(await notifier.send_private(456, "个人消息"))
+            self.assertEqual(context.send_message.await_args.args[0], "onebot-1:FriendMessage:456")
             self.assertTrue(await notifier.send_private_image(456, "/tmp/kb.png"))
-        card_chain = context.send_message.await_args_list[-2].args[1]
-        self.assertEqual(card_chain.chain, [("json", {"type": "card"})])
-        image_origin, image_chain = context.send_message.await_args_list[-1].args
-        self.assertEqual(image_origin, "aiocqhttp:FriendMessage:456")
-        self.assertEqual(image_chain.chain, [("image-file", "/tmp/kb.png")])
-        missing = AstrBotGroupNotifier(context, PluginConfig({"platform": {"name": "missing"}}))
-        self.assertFalse(await missing.send_group(123, "测试"))
+            self.assertEqual(context.send_message.await_args.args[1].chain, [("file", "/tmp/kb.png")])
+            self.assertTrue(await notifier.send_session_card("kook-1:GroupMessage:channel", {"type": "card"}))
+            self.assertEqual(context.send_message.await_args.args[0], "kook-1:GroupMessage:channel")
+            self.assertTrue(await notifier.send_session("official:GroupMessage:OPENID", "DT"))
+            self.assertEqual(context.send_message.await_args.args[0], "official:GroupMessage:OPENID")
+            context.platform_manager.get_insts = lambda: []
+            self.assertFalse(await notifier.send_group(123, "没有平台"))
+            official = AstrBotGroupNotifier(context, PluginConfig({"platform": {"name": "qq_official"}}))
+            self.assertFalse(await official.send_private(123456, "不能猜测 OpenID"))
 
     async def test_entrypoint_commands_and_lifecycle(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -89,7 +68,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
 
             def command(name, **kwargs):
                 commands.append(name)
-                return lambda function: function
+                def check(function):
+                    self.assertEqual(function.__module__, f"{package_name}.main")
+                    self.assertTrue(function.__qualname__.startswith("DNF_Plugin."))
+                    return function
+                return check
 
             def regex(pattern):
                 commands.append(pattern)
@@ -106,7 +89,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 command=command,
                 regex=regex,
                 event_message_type=lambda *args, **kwargs: lambda function: function,
-                EventMessageType=SimpleNamespace(PRIVATE_MESSAGE="private"),
+                EventMessageType=SimpleNamespace(PRIVATE_MESSAGE="private", ALL="all"),
             )
             modules["astrbot.api.message_components"].Plain = lambda text: ("text", text)
             modules["astrbot.api.message_components"].Image = SimpleNamespace(
@@ -139,7 +122,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(
                         commands,
                         [
-                            r"^\s*#(?:add|help|status|金币比例|油价|蛋价|rat|subrat|info|lp|pap|paprank|qqid|bind|fitt|tr|nav|navrs|where|fleet|timer|ship|舰船|train|kb|kbinfo|kbk|kbl|subkb|suballkb|jita|jt|col)(?:\s|$)",
+                            "config",
+                            r"^\s*#(?:config|add|help|status|金币比例|油价|蛋价|rat|subrat|info|lp|(?i:dkp|dkprank)|qqid|bind|fitt|tr|nav|navrs|where|fleet|timer|ship|舰船|train|kb|kbinfo|kbk|kbl|subkb|suballkb|jita|jt|col)(?:\s|$)",
                             "add",
                             r"^\s*\.",
                             "help",
@@ -151,10 +135,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                             "subrat",
                             "info",
                             "lp",
-                            "pap",
+                            "dkp",
+                            "dkprank",
                             "bind",
                             "qqid",
-                            "paprank",
                             "fitt",
                             "tr",
                             "nav",
@@ -172,24 +156,38 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                             "suballkb",
                             "jita",
                             "col",
+                            "new",
                         ],
                     )
                     await plugin.initialize()
                     await plugin.initialize()
+                    config_event = SimpleNamespace(
+                        message_str="/config reload", role="member", plain_result=lambda t: t,
+                    )
+                    with patch.object(plugin.configuration, "reload", new=AsyncMock()) as reload:
+                        replies = [x async for x in plugin.configuration_command(config_event)]
+                        self.assertIn("只有机器人管理员", replies[0])
+                        reload.assert_not_awaited()
+                        config_event.role = "admin"
+                        reload.return_value = "配置已加载"
+                        self.assertEqual(
+                            [x async for x in plugin.configuration_command(config_event)], ["配置已加载"]
+                        )
+                        reload.assert_awaited_once()
                     hash_event = SimpleNamespace(
-                        message_str="#pap",
+                        message_str="#rat",
                         plain_result=lambda text: text,
                         get_sender_id=lambda: "12345678",
                         should_call_llm=Mock(),
                     )
                     with patch.object(
-                        plugin.app.pap, "query", new=AsyncMock(return_value="PAP 报告")
+                        plugin.app.rat, "query", new=AsyncMock(return_value="RAT 报告")
                     ):
                         self.assertEqual(
-                            [x async for x in plugin.hash_command(hash_event)], ["PAP 报告"]
+                            [x async for x in plugin.hash_command(hash_event)], ["RAT 报告"]
                         )
                     official_event = SimpleNamespace(
-                        message_str="#pap",
+                        message_str="#rat",
                         plain_result=lambda text: text,
                         get_sender_id=lambda: "ABCDEF0123456789ABCDEF0123456789",
                         get_platform_name=lambda: "qq_official",
@@ -197,8 +195,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                         unified_msg_origin="official-bot:GroupMessage:group-openid",
                         should_call_llm=Mock(),
                     )
-                    with patch.object(plugin.app.pap, "query", wraps=plugin.app.pap.query) as query:
-                        reply = [x async for x in plugin.pap(official_event)]
+                    with patch.object(plugin.app.rat, "query", wraps=plugin.app.rat.query) as query:
+                        reply = [x async for x in plugin.rat(official_event)]
                         self.assertIn("OpenID", reply[0])
                         self.assertIn("#qqid", reply[0])
                         query.assert_not_awaited()
@@ -206,7 +204,6 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn(key, [x async for x in plugin.qq_id(official_event)][0])
                     plugin._qq_bindings = [key + "=1718018032"]
                     for handler, feature in (
-                        (plugin.pap, plugin.app.pap),
                         (plugin.rat, plugin.app.rat),
                         (plugin.info, plugin.app.info),
                         (plugin.lp, plugin.app.lp),
@@ -221,28 +218,28 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual([x async for x in handler(official_event)], ["ok"])
                             self.assertEqual(query.await_args.args[-1], "1718018032")
                     plugin._qq_bindings = [key + "=1718018032", key + "=12345678"]
-                    with patch.object(plugin.app.pap, "query", new=AsyncMock()) as query:
-                        self.assertIn("OpenID", [x async for x in plugin.pap(official_event)][0])
+                    with patch.object(plugin.app.rat, "query", new=AsyncMock()) as query:
+                        self.assertIn("OpenID", [x async for x in plugin.rat(official_event)][0])
                         query.assert_not_awaited()
                     plugin._qq_bindings = [key + "=1718018032"]
                     official_event.get_platform_id = lambda: "another-bot"
-                    with patch.object(plugin.app.pap, "query", new=AsyncMock()) as query:
-                        self.assertIn("OpenID", [x async for x in plugin.pap(official_event)][0])
+                    with patch.object(plugin.app.rat, "query", new=AsyncMock()) as query:
+                        self.assertIn("OpenID", [x async for x in plugin.rat(official_event)][0])
                         query.assert_not_awaited()
                     official_event.get_platform_id = lambda: "official-bot"
                     official_event.get_sender_id = lambda: "12345678"
                     plugin._qq_bindings = []
-                    with patch.object(plugin.app.pap, "query", new=AsyncMock()) as query:
-                        self.assertIn("OpenID", [x async for x in plugin.pap(official_event)][0])
+                    with patch.object(plugin.app.rat, "query", new=AsyncMock()) as query:
+                        self.assertIn("OpenID", [x async for x in plugin.rat(official_event)][0])
                         query.assert_not_awaited()
                     official_event.get_sender_id = lambda: "ABCDEF0123456789ABCDEF0123456789"
                     official_event.message_str = "#bind 1718018032"
                     self.assertIn(
                         "已绑定 QQ", [x async for x in plugin.hash_command(official_event)][0]
                     )
-                    official_event.message_str = "#pap"
+                    official_event.message_str = "#rat"
                     with patch.object(
-                        plugin.app.pap, "query", new=AsyncMock(return_value="ok")
+                        plugin.app.rat, "query", new=AsyncMock(return_value="ok")
                     ) as query:
                         self.assertEqual(
                             [x async for x in plugin.hash_command(official_event)], ["ok"]
@@ -280,21 +277,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                     # Every published alias must point to an existing async handler.
                     for handler_name in plugin._HASH_COMMANDS.values():
                         self.assertTrue(callable(getattr(plugin, handler_name)))
-                    pap_event = SimpleNamespace(
-                        plain_result=lambda text: text,
-                        get_sender_id=lambda: "12345678",
-                        should_call_llm=Mock(),
-                    )
-                    with patch.object(
-                        plugin.app.pap, "query", new=AsyncMock(return_value="PAP 报告")
-                    ) as query:
-                        self.assertEqual([x async for x in plugin.pap(pap_event)], ["PAP 报告"])
-                        query.assert_awaited_once_with("12345678")
-                    with patch.object(
-                        plugin.app.pap, "ranking", new=AsyncMock(return_value="Top10")
-                    ) as ranking:
-                        self.assertEqual([x async for x in plugin.pap_rank(pap_event)], ["Top10"])
-                        ranking.assert_awaited_once_with()
+                    with patch.object(plugin.app.dkp, "handle", new=AsyncMock(return_value="DKP 报告")) as dkp:
+                        for command in ["#dkp", "#DKP", "/DkP"]:
+                            hash_event.message_str = command
+                            handler = plugin.hash_command if command.startswith("#") else plugin.dkp
+                            self.assertEqual([x async for x in handler(hash_event)], ["DKP 报告"])
+                            self.assertEqual(dkp.await_args.args[-1], "12345678")
+                        self.assertEqual(dkp.await_count, 3)
+                    with patch.object(plugin.app.dkp, "ranking", new=AsyncMock(return_value="月榜")) as ranking:
+                        for command in ["#dkprank", "#DKPRANK 2", "/DkpRank"]:
+                            hash_event.message_str = command
+                            handler = plugin.hash_command if command.startswith("#") else plugin.dkp_rank
+                            self.assertEqual([x async for x in handler(hash_event)], ["月榜"])
+                            ranking.assert_awaited_with(command.replace("#", "/", 1))
+                    self.assertNotIn("pap", plugin._HASH_COMMANDS)
+                    self.assertNotIn("paprank", plugin._HASH_COMMANDS)
                     qa_event = SimpleNamespace(
                         message_str="/add .xx 解答  答\n第二行",
                         plain_result=lambda text: text,
@@ -454,23 +451,22 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                         ["正在查询损失数据，请稍候……", "KB 最近损失"],
                     )
                     plugin.app.kb.query_recent.assert_awaited_once_with("/kbl 2124698588", "losses")
-                    plugin.app.kb_watch.toggle = AsyncMock(return_value="订阅成功")
+                    plugin.app.kb_watch.subscribe = AsyncMock(return_value="订阅成功")
                     event.message_str = "/subkb"
+                    event.get_platform_name = lambda: "aiocqhttp"
+                    event.unified_msg_origin = "onebot:GroupMessage:123456"
                     event.get_group_id = lambda: "123456"
                     self.assertEqual([item async for item in plugin.subkb(event)], ["订阅成功"])
-                    plugin.app.kb_watch.toggle.assert_awaited_once_with("123456", is_group=True)
-                    plugin.app.kb_watch.toggle_alliance = AsyncMock(return_value="联盟订阅成功")
+                    self.assertEqual(plugin.app.kb_watch.subscribe.await_args.args[0].session.umo, "onebot:GroupMessage:123456")
+                    plugin.app.kb_watch.subscribe = AsyncMock(return_value="联盟订阅成功")
                     event.message_str = "/suballkb"
                     event.get_platform_name = lambda: "kook"
                     event.unified_msg_origin = "kook:GroupMessage:channel-1"
                     self.assertEqual(
                         [item async for item in plugin.suballkb(event)], ["联盟订阅成功"]
                     )
-                    plugin.app.kb_watch.toggle_alliance.assert_awaited_once_with(
-                        "kook:GroupMessage:channel-1",
-                        platform_name="kook",
-                        is_group=True,
-                    )
+                    self.assertEqual(plugin.app.kb_watch.subscribe.await_args.kwargs, {"alliance": True})
+                    self.assertEqual(plugin.app.kb_watch.subscribe.await_args.args[0].session.umo, "kook:GroupMessage:channel-1")
                     plugin.app.eve.handle = AsyncMock(return_value="EVE 查询结果")
                     event.message_str = "/jt PLEX * 500"
                     event.role = "admin"
@@ -490,6 +486,58 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                         ["EVE 合计结果"],
                     )
                     plugin.app.eve.handle_collection.assert_awaited_once_with("/col PLEX 500")
+                    agent_event = SimpleNamespace(
+                        message_str="/新人怎么加入军团",
+                        plain_result=lambda text: text,
+                        unified_msg_origin="qq:GroupMessage:group",
+                        sender=SimpleNamespace(user_id="user"),
+                        stop_event=Mock(),
+                    )
+                    plugin.app.weknora.ask = AsyncMock(return_value="Agent 回答")
+                    self.assertEqual([x async for x in plugin.weknora_fallback(agent_event)], [])
+                    plugin.app.weknora.enabled = True
+                    with patch.object(module.agent, "should_forward", return_value=True):
+                        self.assertEqual(
+                            [x async for x in plugin.weknora_fallback(agent_event)],
+                            ["Agent 回答"],
+                        )
+                    plugin.app.weknora.ask.assert_awaited_once_with(
+                        "[发言人：群成员；用户标识：user]\n新人怎么加入军团", module.agent.conversation_key(agent_event),
+                        "Group-group",
+                    )
+                    agent_event.stop_event.assert_called_once_with()
+                    self.assertTrue(agent_event.call_llm)
+                    plugin.app.weknora.ask.return_value = '说明\n![示意图](https://example.com/image.png)'
+                    with patch.object(module.agent, "should_forward", return_value=True), patch.object(
+                        plugin.qa_replies, "reply", new=AsyncMock(return_value=None),
+                    ) as send:
+                        self.assertEqual([x async for x in plugin.weknora_fallback(agent_event)], [])
+                        send.assert_awaited_once_with(
+                            agent_event, "/agent", '说明\n![示意图](https://example.com/image.png)',
+                        )
+                    plugin.app.weknora.ask.reset_mock()
+                    plugin.app.weknora.ask.return_value = 'Agent 回答'
+                    with patch.object(module.agent, "should_forward", return_value=False):
+                        self.assertEqual([x async for x in plugin.weknora_fallback(agent_event)], [])
+                    plugin.app.weknora.ask.assert_not_awaited()
+                    plugin.app.weknora.reset = AsyncMock(return_value="新会话")
+                    result = [x async for x in plugin.weknora_reset(agent_event)]
+                    self.assertIn("只有群主", result[0])
+                    plugin.app.weknora.reset.assert_not_awaited()
+                    agent_event.role = "admin"
+                    self.assertEqual(
+                        [x async for x in plugin.weknora_reset(agent_event)], ["新会话"],
+                    )
+                    plugin.app.weknora.reset.assert_awaited_once_with(module.agent.conversation_key(agent_event))
+                    old = plugin.app
+                    with patch.object(module, "PluginApplication", side_effect=ValueError("bad")):
+                        with self.assertRaises(ValueError):
+                            await plugin._apply_configuration(plugin.configuration.current)
+                    self.assertIs(plugin.app, old)
+                    await plugin._apply_configuration(plugin.configuration.current)
+                    self.assertIsNot(plugin.app, old)
+                    self.assertIs(plugin.app.fitting, old.fitting)
+                    self.assertIs(plugin.app.weknora, old.weknora)
                     await plugin.terminate()
                     await plugin.terminate()
             finally:

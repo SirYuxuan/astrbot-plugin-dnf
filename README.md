@@ -3,6 +3,14 @@
 基于 AstrBot 的查询插件，提供 **DNF 金币比例、油价、蛋价和 EVE** 查询。所有命令兼容 `/` 和 `#` 前缀。
 保留历史插件标识 `yuxuandnf`，便于已有安装直接升级。
 
+## 架构更新（v1.23）
+
+- 命令行为拆分至 `plugin/adapters/astrbot/handlers/`，入口只保留显式注册、装配和生命周期。
+- 通知统一使用 `NotificationSender` 与 `NotificationTarget`，通过 AstrBot UMO 路由官方 QQ、OneBot 与 KOOK。
+- `_conf_schema.json` 成为字段、类型和默认值的唯一来源，Nacos YAML 与 WebUI 共用该配置模型。
+- 生产状态使用插件数据目录的 `state.sqlite3`。旧 JSON 首次读取时自动迁移，保留原文件；订阅、绑定、Agent 会话及去重记录不会因重构重置。
+- KB 新增持久待发队列，失败退避重试；取消订阅会清理待发消息。管理员维护快照可运行 `scripts/export_state.py 数据目录 新快照目录`，恢复使用同版本插件。
+
 ## 功能与命令
 
 以下指令使用 AstrBot 配置的唤醒前缀（示例为 `/`），并可在“插件 → 管理行为 → 指令”中启停和管理。
@@ -30,19 +38,62 @@
 | EVE 合计查价 | `/col 中级水晶` | 查询一个或多个匹配物品，并汇总最低卖价；也支持末尾数量 |
 | KB 战绩 | `/kb Yuxan Axiom` | 按完整角色名查询 zKillboard 公开战绩 |
 | EVE LP 收益 | `/lp`、`/lp Yuxan Nova` | 查询全部绑定角色或指定角色的无限燃烧收益统计 |
-| PAP 余额 | `/pap` | 按发送者 QQ 查询昵称、角色数、可用 PAP、冻结及累计收支 |
-| PAP 排行 | `/paprank` | 查询累计获得 PAP 的 Top10 |
+| 联盟 DKP | `/dkp [个人ID]` | 绑定联盟个人 ID 或实时查询本月与累计 DKP，指令忽略大小写 |
 | KB 最近击杀/损失 | `/kbk 角色名`、`/kbl 角色名` | 按角色名获取最近一次击杀或损失，生成详细战报图片 |
 | KB 角色战力报告 | `/kbinfo Yuxan Axiom` | 按角色名生成战力图片：四维评分、AI 战力点评、军团历史、常用与损失舰船、12 个月趋势、UTC+8 活跃时段和最近 10 条 KM；近期数据最多抽样 400 条 |
 | 军团、联盟 KB | `/kb 军团 The Ninth Person`、`/kb 联盟 Brotherhood of Spacers` | 按完整名称查询军团或联盟统计 |
-| 军团 KB 订阅 | `/subkb` | 在群聊中订阅或取消军团击杀、损失私聊通知 |
-| 联盟 KB 订阅 | `/suballkb` | 在 KOOK 频道订阅或取消联盟击杀、损失通知 |
+| 军团 KB 订阅 | `/subkb` | 官方 QQ/KOOK 在当前会话接收；OneBot 群内订阅、私聊接收 |
+| 联盟 KB 订阅 | `/suballkb` | 在官方 QQ 群或 KOOK 频道订阅或取消联盟通知 |
 | EVE 计时 | `/timer 2天2小时5分` | 计算指定时长后的 EVE 时间和北京时间 |
 | EVE 状态 | `/status` | 查询 Tranquility 服务器状态和在线人数 |
 | 舰船资料 | `/ship 乌鸦级` | 查询舰船槽位、挂点与角色/技能加成，返回图片卡片 |
 | 舰船训练 | `/train 乌鸦级` | 查询发送者绑定角色驾驶舰船所需的立即训练时间 |
 
 油耗、里程必须大于 0。油价数据源为 iamwawa.cn，蛋价数据源为 quotn.cn。
+
+### Nacos YAML 动态配置（v1.22）
+
+在 `nacos` 分组填写本地连接信息后启用：服务地址 `https://nacos.oofo.cc`，命名空间 ID `astrbot`，Group `ASTRBOT`，Data ID `yuxuandnf.yml`。Nacos 控制台中的配置类型选择 YAML。连接密码保存在 AstrBot 配置中，不写入仓库或业务 YAML。
+
+```yaml
+eve_dt:
+  monitor_enabled: true
+  notify_umo: "机器人ID:GroupMessage:会话ID"
+  poll_interval_seconds: 30
+```
+
+- 启动时加载；默认每 60 秒检查一次（最短 30 秒），内容相同不会重启任务。
+- `/config status` 查看启用状态、已应用版本和最近错误；`/config reload` 立即加载。兼容 `#config`，仅 AstrBot 机器人管理员可用，普通群管理员不自动取得权限。
+- 远程业务字段覆盖本地同名字段，省略的字段继续使用本地配置及默认值。`nacos` 连接设置不允许远程修改；`weknora.api_key`、`dkp.token` 保留在 AstrBot 本地配置，也不允许写入远程 YAML。
+- 解析采用安全 YAML 加载器，并校验已知字段、类型和数值范围。获取或应用失败继续使用原配置；启动时无法连接则尝试同一来源的最近有效缓存，再回退本地配置。
+- 应用前暂停接收新的功能操作，等待当前请求结束，再停止旧任务、从本地状态构建新实例并启动。构建失败恢复旧任务；Agent 会话和配装交互对象保留。
+- 订阅、QQ/联盟 ID 绑定、去重记录、Agent 会话映射保存在插件数据目录的 SQLite 中，不放入 Nacos。Nacos 连接信息变化后，需要在 AstrBot 中重载插件。
+
+### 未匹配 / 指令转 WeKnora Agent（v1.21）
+
+在插件配置的 `weknora` 分组中启用：
+
+| 配置项 | 设置 |
+| --- | --- |
+| `enabled` | `true`；默认关闭 |
+| `base_url` | `https://rag.oofo.cc/api/v1`；也支持只填服务根地址 |
+| `api_key` | WeKnora API Key；留空时读取 `WEKNORA_API_KEY` 环境变量 |
+| `agent_id` | 默认「烟雨机器人」：`6ea376a5-b1f1-4979-a1fd-10f82ea1b258` |
+| `request_timeout_seconds` | 默认 120 秒 |
+
+例如 `/新人怎么加入军团`：去掉开头 `/` 后把问题交给 Agent，汇总 SSE 回答后一次回复。Agent 图片引用使用 WeKnora 的公开临时链接，并通过 QQ 官方 Markdown 通道发送，避免图片显示为空。已有插件的原生命令、别名、命令组和已匹配的正则指令优先；参数错误、权限限制由原指令处理。`#` 消息、普通聊天和正在进行的配装交互不会触发此兜底。接管问题后会阻止 AstrBot 默认 LLM 再次回答。
+
+私聊每人一条会话，标题为 `QQ-QQ号`；每个群共用一条会话，标题为 `Group-群标识`。优先使用 `/bind` 绑定的 QQ，群问题附带发言人昵称和用户标识。QQ 官方接口可能只提供 GroupOpenID，群标识使用其原值。不同群、私聊和机器人实例的上下文各自独立。上线后群聊首次提问建立共享会话，原有个人群聊历史保留；已有私聊关联继续使用。
+
+会话永久保留本地关联，不因闲置、重启或重载自动新建。仅 `/new`（兼容 `#new`）主动重置：群聊限群主、群管理员或 AstrBot 管理员使用，重置全群；私聊所有人可用，只重置自己。官方平台未提供群管理身份时，须由 AstrBot 管理员执行。旧 `/reset` 不再由本插件处理。重置不删除 WeKnora 历史，下一条问题才新建会话。会话映射保存在插件数据目录 SQLite 的 `weknora_sessions.json` 逻辑状态中，旧 JSON 自动导入。更换 Key 继续尝试复用；更换服务或 Agent 提示先 `/new`。
+
+同一群或私聊的问题和重置按接收顺序串行执行，最多排队 5 条（含正在处理的一条）。服务端会话不存在（404/410）时提示使用 `/new`，不自动重建。仅转发 `/` 未匹配问题，最多 8000 字，同时最多处理 4 个问题；回答最多保留 12000 字。思考过程和工具调用内容不发到聊天。
+
+API Key 需有 `chat` 或 full-access 权限，应保存在插件配置或环境变量中，不要写进源码。
+
+QQ 官方机器人仍受平台消息投递规则限制：群聊需要按平台要求 @机器人，让消息实际送达 AstrBot。此功能不能让机器人收到平台未投递的群消息。
+
+EVE 停机通知支持配置 `eve_dt.notify_umo`，填写 AstrBot 会话 UMO 后会直接推送到指定会话；留空时继续使用 `notify_group_id`。
 
 ### 自定义问答 Markdown 与链接按钮（v1.11）
 
@@ -79,13 +130,13 @@ QQ 官方机器人提供的是 OpenID，不能直接换算真实 QQ。先发送�
 /bind 1718018032
 ```
 
-也支持 `#bind 1718018032`。绑定后，`pap`、`rat`、`info`、`lp`、`nav`、`navrs`、`where`、`fleet` 和 `train` 自动使用填写的 QQ。再次发送 `/bind 新QQ号` 可以修改绑定；相同号码重复绑定不会重复写入。
+也支持 `#bind 1718018032`。绑定后，`rat`、`info`、`lp`、`nav`、`navrs`、`where`、`fleet` 和 `train` 自动使用填写的 QQ。DKP 使用独立的联盟个人 ID 绑定。再次发送 `/bind 新QQ号` 可以修改 QQ 绑定；相同号码重复绑定不会重复写入。
 
 绑定关系按平台实例和用户标识隔离，保存在插件数据目录的 `qq_identity_bindings.json`，重启和更新后保留。该操作记录用户填写的 QQ，不代表完成 QQ 所有权验证；请填写自己的号码。群聊和私聊的 OpenID 可能不同，需要分别绑定。角色仍需在 https://dijiuren.top 绑定。
 
 `/qqid` 或 `#qqid` 可以查看当前账号的绑定标识。管理员仍可在插件配置 `qq_identity.bindings` 中添加 `平台实例ID:OpenID=真实QQ号`；管理员配置优先，用户不能用 `/bind` 覆盖。OneBot / aiocqhttp 已直接提供数字 QQ 时无需绑定，也不允许改为其他号码。
 
-`/subrat`、`/subkb` 也使用映射后的 QQ，但私聊通知仍通过配置的 OneBot / aiocqhttp 平台发送；`/fitt` 仍仅支持 OneBot / aiocqhttp 私聊。
+`/subrat` 使用映射后的 QQ 查询报告，并以原生会话地址发送。官方 QQ 请在私聊中订阅；`/subkb` 在官方 QQ/KOOK 绑定当前会话，在 OneBot 保留群中订阅、私聊收件。`/fitt` 仍仅支持 OneBot / aiocqhttp 私聊。
 
 ### 自定义问答
 
@@ -199,28 +250,19 @@ uv run python scripts/eve_preview.py
 
 **启用前请修改三个功能的推送群号**，默认值为历史配置，不适合所有部署。
 监控默认开启；关闭某项 `monitor_enabled` 只停止其后台推送，不影响手动查询。
-每日任务使用服务器本地时间，请确认部署环境的时区。
-主动群推送仍使用现有的 aiocqhttp 风格客户端，并非任意平台通用推送。
+油价和蛋价每日任务使用服务器本地时间；RAT 和 EVE DT 明确使用北京时间。
+金币、油价、蛋价、DT 均可配置 `notify_umo`，优先推送到指定 AstrBot 会话；留空时使用旧 OneBot 群号。
 
-`/subrat` 可在 QQ 群聊或私聊中使用，按发送者 QQ 保存订阅状态；每天北京时间 23:50
-调用与 `/rat` 相同的接口，并将报告发给订阅者私聊。再次发送即可取消。订阅者需先绑定
-EVE 角色、添加机器人好友并允许私聊。订阅状态与各用户的最近推送日期保存在
-`rat_subscriptions.json`；插件启动或重载时不立即发送报告。
+`/subrat` 每天北京时间 23:50 查询报告并推送到用户私聊。官方 QQ 必须私聊订阅，不能将群成员 OpenID
+当作 C2C 地址。OneBot 保留群内订阅、私聊接收。订阅、发送日期保存在 SQLite，重载不立即补发报告。
 
-EVE DT 监控会在北京时间每天 18:55 向 `eve_dt.notify_group_id` 发送
-“5分钟后游戏DT。”，19:00 起每 30 秒查询一次 ESI 状态。检测到当天 DT 后服务器已启动、
-存在在线玩家且不处于 VIP 模式时，只发送一次“游戏已经开服！！！”。通知状态保存在
-`eve_dt_state.json`，DT 期间重启插件后可继续检测。
+EVE DT 在北京时间 18:55 提醒，19:00 起按配置检测当天开服状态。原目标 UMO 和去重状态保留。
 
-军团 KB 监控使用 zKillboard R2Z2 实时流，首次启动从最新序号开始，不回放历史击杀。
-群成员可用 `/subkb` 切换订阅，订阅列表保存在 `kb_watch_state.json`，支持多个 QQ。
-通知会发往订阅者私聊，因此订阅者需先添加机器人好友并允许平台私聊。
-QQ 私聊推送为战报图片，包含 UTC+8 时间、蓝色加粗星系、参与者舰船与武器、伤害和掉落/损毁装备。
-现有军团订阅仍只推送 QQ 私聊；在 KOOK 目标频道执行 `/suballkb` 后，联盟 `99007887`
-的全部击杀和损失会单独推送至该频道，再次执行即可取消，且支持订阅多个 KOOK 频道。
-KOOK 通知使用窄版紧凑原生卡片，包含小尺寸舰船图、最后一击与被击杀角色头像、双方军团及
-联盟徽标、身份信息、损失价值和 zKillboard 战报链接；卡片发送失败时自动降级为文字。
-插件加载或重载时不发送联盟 KB 测试卡片；已订阅频道只接收实时击杀和损失通知。
+军团 KB 使用 zKillboard R2Z2 实时流，首次启动从最新序号开始。`/subkb` 在 OneBot 仍推送至用户私聊，
+在官方 QQ/KOOK 推送到执行指令的群、频道或私聊；`/suballkb` 在群或频道中订阅联盟通知。
+订阅按平台、机器人实例、消息类型和原生会话 ID 隔离，重复执行取消。KOOK 优先发送卡片，
+其他平台优先发送可用的战报图片；发送失败时可降级为文字。KB 待发消息及回执持久化，失败退避重试。
+官方 QQ 的主动发送仍受平台权限和额度限制，机器人不会绕过这些限制。
 
 ## 目录结构
 
@@ -232,14 +274,15 @@ KOOK 通知使用窄版紧凑原生卡片，包含小尺寸舰船图、最后一
 ├── plugin/
 │   ├── application.py           # 集中装配功能与共享依赖
 │   ├── core/
-│   │   ├── config.py            # 默认配置、合并和读取
+│   │   ├── config.py            # 从 schema 读取默认值、校验与快照
 │   │   ├── feature.py           # 监控功能的共享依赖
-│   │   ├── notifications.py     # 群通知接口
+│   │   ├── notifications.py     # 通用通知接口与目标协议
 │   │   ├── runtime.py           # 统一后台任务生命周期
-│   │   └── storage.py           # 原子 JSON 存储和旧状态迁移
+│   │   └── storage.py           # SQLite 事务存储与旧 JSON 导入
 │   ├── adapters/astrbot/
+│   │   ├── handlers/            # 基础、EVE、DKP、KB、订阅与 Agent 命令行为
 │   │   ├── commands.py          # 事件读取、结果包装、异常回复
-│   │   └── notifications.py     # AstrBot 平台群消息适配
+│   │   └── notifications.py     # UMO 跨平台通知适配
 │   └── features/
 │       ├── gold/                # client.py 数据查询；service.py 查询与监控
 │       ├── oil/                 # client.py 数据与格式化；service.py 查询与监控
@@ -257,15 +300,12 @@ KOOK 通知使用窄版紧凑原生卡片，包含小尺寸舰船图、最后一
 运行环境需要 Python 3.10+，以及提供 `StarTools.get_data_dir` 的 AstrBot 版本。
 插件数据放在 AstrBot 的 `data/plugin_data/yuxuandnf/`，不再向代码目录写入状态：
 
-- `last_avg_ratio.json`
-- `last_sent_avg_ratio.json`
-- `last_oil_data.json`
-- `last_egg_sent_date.json`
-- `eve/eve.db`
+- `state.sqlite3`：绑定、订阅、Agent 会话、QA、去重状态和 KB 待发队列。
+- `eve/eve.db`：EVE SDE 名称与基础资料库，保持原位置。
 
-当新数据目录没有对应文件时，首次加载会读取插件根目录中的旧状态并写入新目录。
-旧文件不会删除；新目录已有状态时以新状态为准。升级前建议备份根目录中的旧状态文件。
-迁移需要这些文件仍位于安装后的插件根目录；若更新工具清空目录，请从备份恢复后再启动。
+首次读取某项状态时，先从数据目录同名旧 JSON 导入，再尝试旧插件目录。已存在的 SQLite 记录优先。
+旧 JSON 保留但不再更新；不能将这些旧文件视为迁移后的最新备份。维护快照可运行
+`uv run python scripts/export_state.py 数据目录 新快照目录`，快照目录必须尚未存在，恢复使用同版本插件。
 
 图片与音乐生成的实现、命令和配置项已删除。旧配置中残留的未知字段不会被加载；
 本次代码更新不会修改 AstrBot 外部已保存的配置文件，历史密钥请在部署端自行删除。
@@ -286,3 +326,13 @@ uv run ruff format --check .
 `/kbinfo` 的战力评估使用 AstrBot 当前会话配置的聊天模型（需要支持 `get_current_chat_provider_id` 和 `llm_generate` 的 AstrBot 版本）。每次有效查询最多调用一次模型，45 秒超时；未配置模型、响应格式错误或调用失败时保留规则评估。模型仅接收这次查询的统计摘要，不携带会话历史。点评包含角色标签、优缺点、结论及招人／对手视角，图片失败时文字回复也保留评估。
 
 四维评分范围为 0–10：火力为 `min(10, 2.5 × log10(累计击杀 + 1))`，生存为 `10 × 击杀 / (击杀 + 损失)`，单兵为 `10 × 单杀 / 击杀`，出勤为 `min(10, 近12个月公开击杀与损失总数 / 12)`；舰队代理分取火力与出勤的平均值，单人代理分使用单兵分。评分由规则计算，模型只生成点评。缺少相关统计时显示“样本不足”；这些分数是公开战绩代理指标，不能代表实际胜率、指挥能力或在线时长。近12个月按 UTC 自然月统计，近期细节最多抽样 400 条 KM。
+
+### 联盟 DKP（v1.17）
+
+发送 `/dkp 个人ID` 绑定联盟网站 `https://www.cs-eve.com/` 提供的 UUID（API 的 `user_id`），发送 `/dkp` 实时查询本月及累计 DKP。支持 `#` 前缀和任意大小写，如 `/DKP`、`#DkP`。绑定以机器人实例和平台账号保存，群聊与私聊复用，不依赖 QQ 绑定；再次发送 ID 可修改自己的绑定。绑定为用户自填，不用于权限认证。
+
+请求 `https://go.cs-eve.com/dkp/rankings/monthly`，年月自动使用北京时间当前月份，以绑定的 `user_id` 匹配个人记录；月榜没有该 ID 时提示暂无记录，不将累计值当作 0。`dkp.token` 配置 Bearer Token（留空读取 `DKP_API_TOKEN`），`dkp.scope_id` 配置联盟管理范围。凭据不写入源码；Token 过期时需要管理员更新。无缓存，每次实时请求。原 `/pap`、`#pap`、`/paprank`、`#paprank` 入口已移除。
+
+### 军团 DKP 月榜（v1.20）
+
+发送 `/dkprank` 或 `#dkprank` 查询 Infinite Stars Consortium 军团本月排行，无需绑定个人 ID。指令忽略大小写，支持 `/DKPRANK`。按接口 `main_character_corporation` 精确筛选军团，按 `total_dkp` 降序排列，同分并列；以 Markdown 表格展示排名、昵称、本月与累计 DKP。官方 QQ 使用原生 Markdown 发送通道；其他平台保留 Markdown 文本。每页 10 人，发送 `/dkprank 2` 翻页。年月按北京时间自动切换，每次实时请求联盟月榜接口。

@@ -1,123 +1,60 @@
+# AstrBot's schema is the authoritative model for fields, defaults, and UI metadata.
+# Loading it also ensures releases cannot silently drift from the dashboard schema.
+import json
 from copy import deepcopy
+from pathlib import Path
 from typing import Any
 
+CONFIG_SCHEMA = json.loads((Path(__file__).resolve().parents[2] / "_conf_schema.json").read_text())
 DEFAULT_CONFIG = {
-    "qa_reply": {
-        "enabled": True,
-        "links": [".ad|制造下单|https://eden.oofo.cc/m"],
-        "markdown_template_id": "",
-        "markdown_text_param": "text",
-    },
-    "qq_identity": {"bindings": []},
-    "platform": {
-        "name": "aiocqhttp",
-    },
-    "gold": {
-        "monitor_enabled": True,
-        "notify_group_id": 101344113,
-        "interval_seconds": 60,
-        "change_threshold": 2.0,
-    },
-    "oil": {
-        "monitor_enabled": True,
-        "notify_group_id": 101344113,
-        "monitor_areas": ["河南"],
-        "check_hour": 8,
-    },
-    "egg": {
-        "monitor_enabled": True,
-        "notify_group_id": 527189909,
-        "monitor_area": "平舆",
-        "interval_seconds": 3600,
-        "daily_limit": 10,
-    },
-    "rat": {
-        "url": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/ratting-report",
-        "request_timeout_seconds": 10,
-        "subscription_enabled": True,
-    },
-    "info": {
-        "url": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/info",
-        "request_timeout_seconds": 10,
-    },
-    "lp": {
-        "url": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/lp",
-        "request_timeout_seconds": 15,
-    },
-    "translate": {
-        "url": "https://admin-api.oofo.cc/game/eve/public/translate",
-        "request_timeout_seconds": 10,
-    },
-    "pap": {
-        "user_url": "https://dijiuren.top/api/game/eve/public/pap/users/by-qq/{qq}",
-        "ranking_url": "https://dijiuren.top/api/game/eve/public/pap/ranking",
-        "request_timeout_seconds": 15,
-    },
-    "navigation": {
-        "url": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/waypoint",
-        "request_timeout_seconds": 15,
-    },
-    "where": {
-        "url": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/assets/search",
-        "request_timeout_seconds": 15,
-    },
-    "fleet": {
-        "url": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/fleet/invitations",
-        "request_timeout_seconds": 30,
-    },
-    "ship": {
-        "info_url": "https://admin-api.oofo.cc/game/eve/public/ships/info",
-        "image_url": "https://admin-api.oofo.cc/game/eve/assets/types/{type_id}/icon",
-        "request_timeout_seconds": 15,
-    },
-    "ship_training": {
-        "url": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/ship-training",
-        "request_timeout_seconds": 15,
-    },
-    "eve_dt": {
-        "monitor_enabled": True,
-        "notify_group_id": 101344113,
-        "poll_interval_seconds": 30,
-        "request_timeout_seconds": 10,
-        "status_url": "https://esi.evetech.net/latest/status/",
-        "user_agent": "astrbot-plugin-dnf/1.7 (+https://github.com/SirYuxuan/astrbot-plugin-dnf)",
-    },
-    "kb": {
-        "request_timeout_seconds": 15,
-        "cache_seconds": 600,
-        "user_agent": "astrbot-plugin-dnf/1.7 (+https://github.com/SirYuxuan/astrbot-plugin-dnf)",
-        "esi_ids_url": "https://esi.evetech.net/latest/universe/ids/",
-        "esi_names_url": "https://esi.evetech.net/latest/universe/names/",
-        "zkill_stats_url": "https://zkillboard.com/api/stats/characterID/{character_id}/kills/",
-        "zkill_recent_url": "https://zkillboard.com/api/characterID/{character_id}/{activity}/",
-        "esi_killmail_url": "https://esi.evetech.net/latest/killmails/{killmail_id}/{killmail_hash}/",
-    },
-    "kb_watch": {
-        "monitor_enabled": True,
-        "corporation_id": 98828269,
-        "alliance_id": 99007887,
-        "subscriber_qq_ids": [1718018032],
-        "request_timeout_seconds": 10,
-        "sequence_url": "https://r2z2.zkillboard.com/ephemeral/sequence.json",
-        "ephemeral_url": "https://r2z2.zkillboard.com/ephemeral/{sequence}.json",
-        "names_url": "https://esi.evetech.net/latest/universe/names/",
-        "user_agent": "astrbot-plugin-dnf/1.7 (+https://github.com/SirYuxuan/astrbot-plugin-dnf)",
-    },
-    "eve": {
-        "search_result_limit": 5,
-        "request_timeout_seconds": 30,
-        "sde_timeout_seconds": 300,
-        "cache_seconds": 300,
-        "cache_stale_seconds": 43200,
-        "history_cache_seconds": 21600,
-        "history_request_timeout_seconds": 30,
-        "adam4eve_history_url": "https://www.adam4eve.eu/hub_type_history.php",
-        "fuzzwork_url": "https://market.fuzzwork.co.uk/aggregates/",
-        "redis_url": "redis://localhost:6379/0",
-        "redis_prefix": "yuxuandnf:eve",
-        "user_agent": "astrbot-plugin-dnf/1.7 (+https://github.com/SirYuxuan/astrbot-plugin-dnf)",
-    },
+    section: {key: deepcopy(field["default"]) for key, field in model["items"].items()}
+    for section, model in CONFIG_SCHEMA.items()
 }
+
+
+class ConfigError(Exception):
+    """Safe to display; never includes remote content or credentials."""
+
+
+def validate_config(raw):
+    """Reject unknown keys and wrong types before building any live clients."""
+    if not isinstance(raw, dict):
+        raise ConfigError("配置必须是 YAML 对象。")
+
+    types = {"bool": bool, "int": int, "float": float, "list": list, "string": str}
+    for section, values in raw.items():
+        if section not in CONFIG_SCHEMA:
+            raise ConfigError("配置包含未知字段。")
+        if not isinstance(values, dict):
+            raise ConfigError(f"配置字段类型错误：{section}")
+        fields = CONFIG_SCHEMA[section]["items"]
+        for key, value in values.items():
+            if key not in fields:
+                raise ConfigError("配置包含未知字段。")
+            field = fields[key]
+            expected = types[field["type"]]
+            path = f"{section}.{key}"
+            if type(value) is not expected and not (expected is float and type(value) is int):
+                raise ConfigError(f"配置字段类型错误：{path}")
+            if expected is list:
+                sample = field["default"]
+                item_type = type(sample[0]) if sample else str
+                if any(type(v) is not item_type for v in value):
+                    raise ConfigError(f"配置列表类型错误：{path}")
+            elif key.endswith(("seconds", "threshold", "limit")) and expected in (int, float):
+                if not 0 < value <= 604800:
+                    raise ConfigError(f"配置数值超出范围：{path}")
+            elif key == "check_hour" and not 0 <= value <= 23:
+                raise ConfigError("检查小时必须在 0 到 23 之间。")
+            elif key == "notify_umo" and value:
+                from .identity import NotificationTarget
+
+                try:
+                    NotificationTarget.from_umo(value)
+                except ValueError:
+                    raise ConfigError("推送 UMO 格式错误。") from None
+
+    return raw
 
 
 class PluginConfig:
@@ -125,6 +62,9 @@ class PluginConfig:
         self._config = deepcopy(DEFAULT_CONFIG)
         if raw_config:
             self._merge(self._config, self._to_plain_dict(raw_config))
+
+    def snapshot(self) -> dict:
+        return deepcopy(self._config)
 
     def get(self, path: str, default: Any = None) -> Any:
         current = self._config
