@@ -194,7 +194,7 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
         with patch("plugin.features.rat.client.requests.get", return_value=response) as get:
             self.assertEqual(client.query("1718018032"), "查询成功")
         get.assert_called_once_with(
-            "https://admin-api.oofo.cc/game/eve/public/users/by-qq/1718018032/ratting-report",
+            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/ratting-report",
             timeout=10,
         )
 
@@ -212,7 +212,7 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
         with patch("plugin.features.rat.client.requests.get", return_value=response) as get:
             self.assertIn("烟雨江南", client.query("1718018032"))
         get.assert_called_once_with(
-            "https://admin-api.oofo.cc/game/eve/public/users/by-qq/1718018032/info",
+            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/info",
             timeout=10,
         )
 

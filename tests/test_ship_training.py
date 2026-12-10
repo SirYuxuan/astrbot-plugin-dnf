@@ -26,7 +26,7 @@ class ShipTrainingTests(unittest.IsolatedAsyncioTestCase):
         ) as get:
             text = await feature.query("/train 乌鸦级", "1718018032")
         get.assert_called_once_with(
-            "https://admin-api.oofo.cc/game/eve/public/users/by-qq/1718018032/ship-training",
+            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/ship-training",
             params={"ship": "乌鸦级"},
             timeout=15,
         )

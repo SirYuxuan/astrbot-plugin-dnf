@@ -8,7 +8,7 @@ class FittingImportError(Exception):
 
 
 class FittingClient:
-    DEFAULT_URL = "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/fittings"
+    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/fittings"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 20):
         self.url = url

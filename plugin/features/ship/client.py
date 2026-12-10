@@ -39,8 +39,8 @@ class ShipInfo:
 
 
 class ShipClient:
-    DEFAULT_INFO_URL = "https://admin-api.oofo.cc/game/eve/public/ships/info"
-    DEFAULT_IMAGE_URL = "https://admin-api.oofo.cc/game/eve/assets/types/{type_id}/icon"
+    DEFAULT_INFO_URL = "https://eve.oofo.cc/game/eve/public/ships/info"
+    DEFAULT_IMAGE_URL = "https://eve.oofo.cc/game/eve/assets/types/{type_id}/icon"
 
     def __init__(
         self,

@@ -16,7 +16,7 @@ class LpTests(unittest.IsolatedAsyncioTestCase):
             result = LpClient().query("101", "Yuxan Nova")
         self.assertIn("净利润", result)
         get.assert_called_once_with(
-            "https://admin-api.oofo.cc/game/eve/public/users/by-qq/101/lp",
+            "https://eve.oofo.cc/game/eve/public/users/by-qq/101/lp",
             params={"qq": "101", "character": "Yuxan Nova"},
             timeout=15,
         )

@@ -9,7 +9,7 @@ from ..rat.client import EVE_BINDING_HINT
 
 
 class LpClient:
-    DEFAULT_URL = "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/lp"
+    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/lp"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 15) -> None:
         self.url = url.strip()

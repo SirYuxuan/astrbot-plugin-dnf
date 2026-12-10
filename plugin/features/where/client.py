@@ -11,7 +11,7 @@ class AssetSearchError(Exception):
 
 
 class AssetSearchClient:
-    DEFAULT_URL = "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/assets/search"
+    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/assets/search"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 15) -> None:
         self.url = url.strip()

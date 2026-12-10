@@ -191,7 +191,7 @@
         "description": "接口地址",
         "hint": "{qq} 会替换为发送者 QQ。",
         "type": "string",
-        "default": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/ratting-report"
+        "default": "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/ratting-report"
       },
       "request_timeout_seconds": {
         "description": "请求超时",
@@ -216,7 +216,7 @@
         "description": "接口地址",
         "hint": "{qq} 会替换为发送者 QQ。",
         "type": "string",
-        "default": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/info"
+        "default": "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/info"
       },
       "request_timeout_seconds": {
         "description": "请求超时",
@@ -235,7 +235,7 @@
         "description": "接口地址",
         "hint": "支持 /lp/{qq}，也兼容旧版 /lp?qq={qq}。{qq} 会替换为发送者 QQ。",
         "type": "string",
-        "default": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/lp"
+        "default": "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/lp"
       },
       "request_timeout_seconds": {
         "description": "请求超时",
@@ -254,7 +254,7 @@
         "description": "接口地址",
         "hint": "EVE 公开名称翻译接口。",
         "type": "string",
-        "default": "https://admin-api.oofo.cc/game/eve/public/translate"
+        "default": "https://eve.oofo.cc/game/eve/public/translate"
       },
       "request_timeout_seconds": {
         "description": "请求超时",
@@ -273,7 +273,7 @@
         "description": "接口地址",
         "hint": "公开航点接口，{qq} 会替换为发送者 QQ。",
         "type": "string",
-        "default": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/waypoint"
+        "default": "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/waypoint"
       },
       "request_timeout_seconds": {
         "description": "请求超时",
@@ -292,7 +292,7 @@
         "description": "接口地址",
         "hint": "{qq} 会替换为发送者 QQ。",
         "type": "string",
-        "default": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/assets/search"
+        "default": "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/assets/search"
       },
       "request_timeout_seconds": {
         "description": "请求超时",
@@ -311,7 +311,7 @@
         "description": "接口地址",
         "hint": "{qq} 会替换为发送者 QQ。",
         "type": "string",
-        "default": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/fleet/invitations"
+        "default": "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/fleet/invitations"
       },
       "request_timeout_seconds": {
         "description": "请求超时",
@@ -330,7 +330,7 @@
         "description": "接口地址",
         "hint": "{qq} 会替换为发送者 QQ，舰船名通过 ship 查询参数发送。",
         "type": "string",
-        "default": "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/ship-training"
+        "default": "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/ship-training"
       },
       "request_timeout_seconds": {
         "description": "请求超时",
@@ -349,13 +349,13 @@
         "description": "舰船资料接口",
         "hint": "使用 name 查询参数，通常无需修改。",
         "type": "string",
-        "default": "https://admin-api.oofo.cc/game/eve/public/ships/info"
+        "default": "https://eve.oofo.cc/game/eve/public/ships/info"
       },
       "image_url": {
         "description": "舰船图片接口",
         "hint": "{type_id} 会替换为查询结果中的舰船类型 ID。",
         "type": "string",
-        "default": "https://admin-api.oofo.cc/game/eve/assets/types/{type_id}/icon"
+        "default": "https://eve.oofo.cc/game/eve/assets/types/{type_id}/icon"
       },
       "request_timeout_seconds": {
         "description": "请求超时",

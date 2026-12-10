@@ -10,7 +10,7 @@ class TranslateApiError(Exception):
 
 
 class TranslateClient:
-    DEFAULT_URL = "https://admin-api.oofo.cc/game/eve/public/translate"
+    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/translate"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 10) -> None:
         self.url = url.strip()

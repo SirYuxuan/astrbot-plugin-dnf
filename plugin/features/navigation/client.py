@@ -13,7 +13,7 @@ class WaypointApiError(Exception):
 
 
 class WaypointClient:
-    DEFAULT_URL = "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/waypoint"
+    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/waypoint"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 15) -> None:
         self.url = url.strip()

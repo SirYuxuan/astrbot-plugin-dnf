@@ -11,7 +11,7 @@ class FleetInviteError(Exception):
 
 
 class FleetInviteClient:
-    DEFAULT_URL = "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/fleet/invitations"
+    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/fleet/invitations"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 30) -> None:
         self.url = url.strip()

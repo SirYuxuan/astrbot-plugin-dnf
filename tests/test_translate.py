@@ -30,7 +30,7 @@ class TranslateTests(unittest.IsolatedAsyncioTestCase):
         with patch("plugin.features.translate.client.requests.get", return_value=response) as get:
             result = await feature.query("/tr kind=TYPE raven")
         get.assert_called_once_with(
-            "https://admin-api.oofo.cc/game/eve/public/translate",
+            "https://eve.oofo.cc/game/eve/public/translate",
             params={"q": "raven", "kind": "type"},
             timeout=10,
         )

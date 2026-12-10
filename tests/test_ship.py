@@ -44,12 +44,12 @@ class ShipTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ship.image_data_url.startswith("data:image/png;base64,"))
         self.assertEqual(
             get.call_args_list[0].args,
-            ("https://admin-api.oofo.cc/game/eve/public/ships/info",),
+            ("https://eve.oofo.cc/game/eve/public/ships/info",),
         )
         self.assertEqual(get.call_args_list[0].kwargs, {"params": {"name": "乌鸦级"}, "timeout": 7})
         self.assertEqual(
             get.call_args_list[1].args,
-            ("https://admin-api.oofo.cc/game/eve/assets/types/638/icon",),
+            ("https://eve.oofo.cc/game/eve/assets/types/638/icon",),
         )
 
     def test_client_surfaces_not_found_message(self):

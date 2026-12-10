@@ -9,7 +9,7 @@ from ..rat.client import EVE_BINDING_HINT
 
 
 class ShipTrainingFeature:
-    DEFAULT_URL = "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/ship-training"
+    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/ship-training"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 15) -> None:
         self.url = url

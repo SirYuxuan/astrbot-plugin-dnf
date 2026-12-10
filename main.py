@@ -23,7 +23,7 @@ from .plugin.features.qq_identity.service import QqIdentityFeature
     "yuxuandnf",
     "Sir 丶雨轩",
     "烟雨机器人插件，支持 DNF 金币比例、油价、蛋价和 EVE 查询。",
-    "v1.23",
+    "v1.24",
 )
 class DNF_Plugin(Star):
     """保留历史插件标识及入口类名，兼容已有安装。"""

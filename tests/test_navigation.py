@@ -35,7 +35,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
         ) as post:
             result = await self.feature.query("/nav all 吉他", "1718018032")
         post.assert_called_once_with(
-            "https://admin-api.oofo.cc/game/eve/public/users/by-qq/1718018032/waypoint",
+            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/waypoint",
             json={"characterName": "ALL", "destination": "吉他"},
             timeout=15,
         )
@@ -95,7 +95,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
             result = await self.feature.security_agents("/navrs", "1718018032")
         self.assertEqual(result, "设置成功")
         post.assert_called_once_with(
-            "https://admin-api.oofo.cc/game/eve/public/users/by-qq/1718018032/waypoint/security-agents",
+            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/waypoint/security-agents",
             json={"characterName": "ALL"},
             timeout=15,
         )

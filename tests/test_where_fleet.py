@@ -28,7 +28,7 @@ class WhereFleetTests(unittest.IsolatedAsyncioTestCase):
         with patch("plugin.features.where.client.requests.get", return_value=response) as get:
             result = await WhereFeature(AssetSearchClient()).query("/where 乌鸦级", "1718018032")
         get.assert_called_once_with(
-            "https://admin-api.oofo.cc/game/eve/public/users/by-qq/1718018032/assets/search",
+            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/assets/search",
             params={"keyword": "乌鸦级", "page": 1},
             timeout=15,
         )
@@ -54,7 +54,7 @@ class WhereFleetTests(unittest.IsolatedAsyncioTestCase):
                 '/fleet "Main Pilot" all', "1718018032"
             )
         post.assert_called_once_with(
-            "https://admin-api.oofo.cc/game/eve/public/users/by-qq/1718018032/fleet/invitations",
+            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/fleet/invitations",
             json={"mainCharacter": "Main Pilot", "target": "all"},
             timeout=30,
         )

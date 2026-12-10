@@ -96,7 +96,7 @@ class FittingClientTests(unittest.TestCase):
         post.return_value = Mock(status_code=200, json=lambda: {"code": 0, "data": {}})
         FittingClient().import_fitting("1718018032", "角色名", FITTING)
         post.assert_called_once_with(
-            "https://admin-api.oofo.cc/game/eve/public/users/by-qq/1718018032/fittings",
+            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/fittings",
             json={"characterName": "角色名", "fittingText": FITTING},
             timeout=20,
             allow_redirects=False,

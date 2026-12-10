@@ -9,7 +9,7 @@ EVE_BINDING_HINT = "没有找到角色。请先注册eve.oofo.cc 绑定角色和
 class RatClient:
     """按 QQ 查询远端接口；具体接口信息通过配置注入。"""
 
-    DEFAULT_URL = "https://admin-api.oofo.cc/game/eve/public/users/by-qq/{qq}/ratting-report"
+    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/ratting-report"
 
     def __init__(self, url: str | None = None, timeout: int = 10) -> None:
         self.url = (self.DEFAULT_URL if url is None else url).strip()
