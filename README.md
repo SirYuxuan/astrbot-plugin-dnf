@@ -3,7 +3,7 @@
 基于 AstrBot 的查询插件，提供 **DNF 金币比例、油价、蛋价和 EVE** 查询。所有命令兼容 `/` 和 `#` 前缀。
 保留历史插件标识 `yuxuandnf`，便于已有安装直接升级。
 
-## 架构更新（v1.24）
+## 架构更新（v1.25）
 
 - 命令行为拆分至 `plugin/adapters/astrbot/handlers/`，入口只保留显式注册、装配和生命周期。
 - 通知统一使用 `NotificationSender` 与 `NotificationTarget`，通过 AstrBot UMO 路由官方 QQ、OneBot 与 KOOK。

@@ -13,6 +13,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_all_and_partial_failure_are_reported_per_character(self):
         response = Mock(ok=True, status_code=200)
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {
             "code": 0,
             "data": {
@@ -35,7 +36,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
         ) as post:
             result = await self.feature.query("/nav all 吉他", "1718018032")
         post.assert_called_once_with(
-            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/waypoint",
+            "https://eve.oofo.cc/api/game/eve/public/users/by-qq/1718018032/waypoint",
             json={"characterName": "ALL", "destination": "吉他"},
             timeout=15,
         )
@@ -45,6 +46,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_quoted_names_and_destination_id(self):
         response = Mock(ok=True, status_code=200)
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {
             "code": 0,
             "data": {
@@ -77,6 +79,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
         ):
             with self.subTest(status=status, message=message):
                 response = Mock(ok=False, status_code=status)
+                response.headers = {"Content-Type": "application/json"}
                 response.json.return_value = {"code": status, "message": message}
                 with patch(
                     "plugin.features.navigation.client.requests.post", return_value=response
@@ -88,6 +91,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_security_agents_all_and_specific_character(self):
         response = Mock(ok=True, status_code=200)
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {"code": 0, "data": {"message": "设置成功"}}
         with patch(
             "plugin.features.navigation.client.requests.post", return_value=response
@@ -95,7 +99,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
             result = await self.feature.security_agents("/navrs", "1718018032")
         self.assertEqual(result, "设置成功")
         post.assert_called_once_with(
-            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/waypoint/security-agents",
+            "https://eve.oofo.cc/api/game/eve/public/users/by-qq/1718018032/waypoint/security-agents",
             json={"characterName": "ALL"},
             timeout=15,
         )
@@ -114,6 +118,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
             )
             post.assert_not_called()
         response = Mock(ok=True, status_code=200)
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {
             "code": 0,
             "data": {

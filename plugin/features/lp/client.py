@@ -9,7 +9,7 @@ from ..rat.client import EVE_BINDING_HINT
 
 
 class LpClient:
-    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/lp"
+    DEFAULT_URL = "https://eve.oofo.cc/api/game/eve/public/users/by-qq/{qq}/lp"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 15) -> None:
         self.url = url.strip()
@@ -31,6 +31,8 @@ class LpClient:
                 raise
             response = requests.get(self.url.replace("/{qq}", ""), params=params, timeout=self.timeout)
         response.raise_for_status()
+        if "application/json" not in response.headers.get("Content-Type", "").casefold():
+            raise ValueError("LP 接口返回的不是 JSON，请检查 API 地址。")
         return self._format_response(response)
 
     @staticmethod

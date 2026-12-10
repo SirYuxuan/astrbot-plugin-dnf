@@ -10,13 +10,14 @@ from plugin.features.lp.service import LpFeature
 class LpTests(unittest.IsolatedAsyncioTestCase):
     def test_client_formats_message_and_sends_character(self):
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {"code": 0, "data": {"message": "净利润：1,176,915,365.20 ISK"}}
         response.raise_for_status.return_value = None
         with patch("plugin.features.lp.client.requests.get", return_value=response) as get:
             result = LpClient().query("101", "Yuxan Nova")
         self.assertIn("净利润", result)
         get.assert_called_once_with(
-            "https://eve.oofo.cc/game/eve/public/users/by-qq/101/lp",
+            "https://eve.oofo.cc/api/game/eve/public/users/by-qq/101/lp",
             params={"qq": "101", "character": "Yuxan Nova"},
             timeout=15,
         )
@@ -24,6 +25,7 @@ class LpTests(unittest.IsolatedAsyncioTestCase):
     def test_legacy_query_endpoint_falls_back(self):
         failed = requests.ConnectionError("old path")
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.text = "legacy"
         response.json.side_effect = ValueError
         response.raise_for_status.return_value = None

@@ -13,7 +13,7 @@ class WaypointApiError(Exception):
 
 
 class WaypointClient:
-    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/waypoint"
+    DEFAULT_URL = "https://eve.oofo.cc/api/game/eve/public/users/by-qq/{qq}/waypoint"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 15) -> None:
         self.url = url.strip()
@@ -25,6 +25,7 @@ class WaypointClient:
             json={"characterName": character_name, "destination": destination},
             timeout=self.timeout,
         )
+        self._require_json(response)
         try:
             payload = response.json()
         except ValueError:
@@ -48,6 +49,7 @@ class WaypointClient:
         url = f"{self.url.format(qq=qq).rstrip('/')}/security-agents"
         payload = {"characterName": character_name or "ALL"}
         response = requests.post(url, json=payload, timeout=self.timeout)
+        self._require_json(response)
         try:
             body = response.json()
         except ValueError:
@@ -63,3 +65,8 @@ class WaypointClient:
             )
         data = body.get("data")
         return data if isinstance(data, dict) else body
+
+    @staticmethod
+    def _require_json(response):
+        if "application/json" not in response.headers.get("Content-Type", "").casefold():
+            raise ValueError("导航接口返回的不是 JSON，请检查 API 地址。")

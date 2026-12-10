@@ -7,6 +7,7 @@ from plugin.features.ship_training.service import ShipTrainingFeature
 class ShipTrainingTests(unittest.IsolatedAsyncioTestCase):
     async def test_query_uses_sender_qq_and_ship_name(self):
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {
             "code": 0,
             "data": {
@@ -26,7 +27,7 @@ class ShipTrainingTests(unittest.IsolatedAsyncioTestCase):
         ) as get:
             text = await feature.query("/train 乌鸦级", "1718018032")
         get.assert_called_once_with(
-            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/ship-training",
+            "https://eve.oofo.cc/api/game/eve/public/users/by-qq/1718018032/ship-training",
             params={"ship": "乌鸦级"},
             timeout=15,
         )
@@ -51,6 +52,7 @@ class ShipTrainingTests(unittest.IsolatedAsyncioTestCase):
     async def test_ready_error_and_missing_binding(self):
         feature = ShipTrainingFeature()
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {
             "code": 0,
             "data": {"characters": [{"name": "Pilot", "ready": True}]},

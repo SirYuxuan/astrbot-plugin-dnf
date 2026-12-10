@@ -10,6 +10,7 @@ from plugin.features.where.service import WhereFeature
 class WhereFleetTests(unittest.IsolatedAsyncioTestCase):
     async def test_where_paginates_and_shows_location(self):
         response = Mock(ok=True, status_code=200)
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {
             "code": 0,
             "data": {
@@ -28,7 +29,7 @@ class WhereFleetTests(unittest.IsolatedAsyncioTestCase):
         with patch("plugin.features.where.client.requests.get", return_value=response) as get:
             result = await WhereFeature(AssetSearchClient()).query("/where 乌鸦级", "1718018032")
         get.assert_called_once_with(
-            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/assets/search",
+            "https://eve.oofo.cc/api/game/eve/public/users/by-qq/1718018032/assets/search",
             params={"keyword": "乌鸦级", "page": 1},
             timeout=15,
         )
@@ -37,6 +38,7 @@ class WhereFleetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_fleet_all_and_partial_failure(self):
         response = Mock(ok=True, status_code=200)
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {
             "code": 0,
             "data": {
@@ -54,7 +56,7 @@ class WhereFleetTests(unittest.IsolatedAsyncioTestCase):
                 '/fleet "Main Pilot" all', "1718018032"
             )
         post.assert_called_once_with(
-            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/fleet/invitations",
+            "https://eve.oofo.cc/api/game/eve/public/users/by-qq/1718018032/fleet/invitations",
             json={"mainCharacter": "Main Pilot", "target": "all"},
             timeout=30,
         )
@@ -68,6 +70,7 @@ class WhereFleetTests(unittest.IsolatedAsyncioTestCase):
             "无法获取有效的用户 QQ", await feature.query('/fleet "Main Pilot" ALL', "bad")
         )
         response = Mock(ok=False, status_code=404)
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {"code": 46104, "message": "没有找到该QQ号的EVE绑定信息"}
         with patch("plugin.features.fleet.client.requests.post", return_value=response):
             result = await feature.query('/fleet "Main Pilot" ALL', "1718018032")

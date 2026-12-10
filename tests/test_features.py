@@ -176,6 +176,7 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
     def test_rat_client_formats_success_and_missing_binding(self):
         client = RatClient()
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         for payload, expected in (
             ({"code": 0, "message": "ok", "data": {"message": "今日报告"}}, "今日报告"),
             (
@@ -190,11 +191,12 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
     def test_rat_client_places_qq_in_url(self):
         client = RatClient()
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json = lambda: {"code": 0, "data": {"message": "查询成功"}}
         with patch("plugin.features.rat.client.requests.get", return_value=response) as get:
             self.assertEqual(client.query("1718018032"), "查询成功")
         get.assert_called_once_with(
-            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/ratting-report",
+            "https://eve.oofo.cc/api/game/eve/public/users/by-qq/1718018032/ratting-report",
             timeout=10,
         )
 
@@ -208,16 +210,18 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
     def test_info_client_places_qq_in_url(self):
         client = InfoClient()
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json = lambda: {"code": 0, "data": {"nickname": "烟雨江南"}}
         with patch("plugin.features.rat.client.requests.get", return_value=response) as get:
             self.assertIn("烟雨江南", client.query("1718018032"))
         get.assert_called_once_with(
-            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/info",
+            "https://eve.oofo.cc/api/game/eve/public/users/by-qq/1718018032/info",
             timeout=10,
         )
 
     def test_eve_status_client_parses_public_status(self):
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {
             "start_time": "2026-10-09T11:06:00Z",
             "players": 12345,
@@ -514,9 +518,11 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
 
     def test_zkill_live_client_reads_sequence_and_404(self):
         sequence_response = Mock()
+        sequence_response.headers = {"Content-Type": "application/json"}
         sequence_response.json.return_value = {"sequence": 99933799}
         sequence_response.raise_for_status.return_value = None
         package_response = Mock(status_code=404)
+        package_response.headers = {"Content-Type": "application/json"}
         client = ZkillLiveClient(user_agent="test-agent")
         with patch(
             "plugin.features.kb_watch.client.requests.get",
@@ -566,6 +572,7 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
     def test_kb_client_deduplicates_entity_ids_before_esi_names_request(self):
         client = KbClient()
         response = Mock(status_code=200)
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = [{"id": 11, "name": "Pilot"}]
         response.raise_for_status.return_value = None
         with patch("plugin.features.kb.client.requests.post", return_value=response) as post:
@@ -593,6 +600,7 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
     def test_kb_client_resolves_character_name_with_normalized_spaces(self):
         client = KbClient()
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {"characters": [{"id": 2124698588, "name": "Yuxan Axiom"}]}
         response.raise_for_status.return_value = None
         with patch("plugin.features.kb.client.requests.post", return_value=response) as post:
@@ -714,17 +722,20 @@ class FeatureTests(unittest.IsolatedAsyncioTestCase):
     def test_kb_client_resolves_character_stats_and_affiliations(self):
         client = KbClient(cache_seconds=600)
         identity_response = Mock()
+        identity_response.headers = {"Content-Type": "application/json"}
         identity_response.json.return_value = {
             "characters": [{"id": 2124698588, "name": "Yuxan Axiom"}]
         }
         identity_response.raise_for_status.return_value = None
         names_response = Mock()
+        names_response.headers = {"Content-Type": "application/json"}
         names_response.json.return_value = [
             {"id": 98000001, "name": "Example Corporation", "category": "corporation"},
             {"id": 99000001, "name": "Example Alliance", "category": "alliance"},
         ]
         names_response.raise_for_status.return_value = None
         stats_response = Mock()
+        stats_response.headers = {"Content-Type": "application/json"}
         stats_response.json.return_value = {
             "info": {
                 "name": "Yuxan Axiom",

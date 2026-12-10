@@ -10,6 +10,7 @@ from plugin.features.translate.service import TranslateFeature
 class TranslateTests(unittest.IsolatedAsyncioTestCase):
     async def test_english_name_and_optional_kind(self):
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {
             "code": 0,
             "data": {
@@ -30,7 +31,7 @@ class TranslateTests(unittest.IsolatedAsyncioTestCase):
         with patch("plugin.features.translate.client.requests.get", return_value=response) as get:
             result = await feature.query("/tr kind=TYPE raven")
         get.assert_called_once_with(
-            "https://eve.oofo.cc/game/eve/public/translate",
+            "https://eve.oofo.cc/api/game/eve/public/translate",
             params={"q": "raven", "kind": "type"},
             timeout=10,
         )
@@ -38,6 +39,7 @@ class TranslateTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_ambiguous_chinese_name_lists_each_id(self):
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {
             "code": 0,
             "data": {
@@ -63,6 +65,7 @@ class TranslateTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("不支持的分类", await feature.query("/tr kind=bad Raven"))
             get.assert_not_called()
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {"code": 0, "data": {"matches": []}}
         with patch("plugin.features.translate.client.requests.get", return_value=response):
             self.assertIn("没有找到", await feature.query("/tr unknown"))

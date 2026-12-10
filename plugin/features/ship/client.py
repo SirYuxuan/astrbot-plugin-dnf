@@ -39,8 +39,8 @@ class ShipInfo:
 
 
 class ShipClient:
-    DEFAULT_INFO_URL = "https://eve.oofo.cc/game/eve/public/ships/info"
-    DEFAULT_IMAGE_URL = "https://eve.oofo.cc/game/eve/assets/types/{type_id}/icon"
+    DEFAULT_INFO_URL = "https://eve.oofo.cc/api/game/eve/public/ships/info"
+    DEFAULT_IMAGE_URL = "https://eve.oofo.cc/api/game/eve/assets/types/{type_id}/icon"
 
     def __init__(
         self,
@@ -55,6 +55,8 @@ class ShipClient:
 
     def query(self, name: str) -> ShipInfo:
         response = requests.get(self.info_url, params={"name": name}, timeout=self.timeout)
+        if "application/json" not in response.headers.get("Content-Type", "").casefold():
+            raise ValueError("舰船资料接口返回的不是 JSON，请检查 API 地址。")
         payload = response.json()
         if not isinstance(payload, dict):
             raise ValueError("舰船资料接口返回了无效数据")

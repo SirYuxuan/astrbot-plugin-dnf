@@ -10,7 +10,7 @@ class TranslateApiError(Exception):
 
 
 class TranslateClient:
-    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/translate"
+    DEFAULT_URL = "https://eve.oofo.cc/api/game/eve/public/translate"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 10) -> None:
         self.url = url.strip()
@@ -22,6 +22,8 @@ class TranslateClient:
             params["kind"] = kind
         response = requests.get(self.url, params=params, timeout=self.timeout)
         response.raise_for_status()
+        if "application/json" not in response.headers.get("Content-Type", "").casefold():
+            raise ValueError("翻译接口返回的不是 JSON，请检查 API 地址。")
         payload = response.json()
         if not isinstance(payload, dict):
             raise ValueError("翻译接口返回了无效数据")

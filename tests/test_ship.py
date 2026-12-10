@@ -30,8 +30,10 @@ SHIP_PAYLOAD = {
 class ShipTests(unittest.IsolatedAsyncioTestCase):
     def test_client_uses_returned_type_id_for_image(self):
         info_response = Mock()
+        info_response.headers = {"Content-Type": "application/json"}
         info_response.json.return_value = SHIP_PAYLOAD
         image_response = Mock()
+        image_response.headers = {"Content-Type": "application/json"}
         image_response.headers = {"Content-Type": "image/png"}
         image_response.content = b"real-png"
         client = ShipClient(timeout=7)
@@ -44,16 +46,17 @@ class ShipTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ship.image_data_url.startswith("data:image/png;base64,"))
         self.assertEqual(
             get.call_args_list[0].args,
-            ("https://eve.oofo.cc/game/eve/public/ships/info",),
+            ("https://eve.oofo.cc/api/game/eve/public/ships/info",),
         )
         self.assertEqual(get.call_args_list[0].kwargs, {"params": {"name": "乌鸦级"}, "timeout": 7})
         self.assertEqual(
             get.call_args_list[1].args,
-            ("https://eve.oofo.cc/game/eve/assets/types/638/icon",),
+            ("https://eve.oofo.cc/api/game/eve/assets/types/638/icon",),
         )
 
     def test_client_surfaces_not_found_message(self):
         response = Mock()
+        response.headers = {"Content-Type": "application/json"}
         response.json.return_value = {"code": 40496, "message": "未找到该舰船"}
         response.raise_for_status.side_effect = RuntimeError("raw HTTP error")
         with patch("plugin.features.ship.client.requests.get", return_value=response):
@@ -91,8 +94,10 @@ class ShipTests(unittest.IsolatedAsyncioTestCase):
     @staticmethod
     def _responses():
         info_response = Mock()
+        info_response.headers = {"Content-Type": "application/json"}
         info_response.json.return_value = SHIP_PAYLOAD
         image_response = Mock()
+        image_response.headers = {"Content-Type": "application/json"}
         image_response.headers = {"Content-Type": "image/png"}
         image_response.content = b"\x00"
         return [info_response, image_response]

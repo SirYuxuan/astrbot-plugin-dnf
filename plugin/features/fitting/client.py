@@ -8,7 +8,7 @@ class FittingImportError(Exception):
 
 
 class FittingClient:
-    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/fittings"
+    DEFAULT_URL = "https://eve.oofo.cc/api/game/eve/public/users/by-qq/{qq}/fittings"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 20):
         self.url = url
@@ -21,6 +21,8 @@ class FittingClient:
             timeout=self.timeout,
             allow_redirects=False,
         )
+        if "application/json" not in response.headers.get("Content-Type", "").casefold():
+            raise FittingImportError("接口返回了网页而不是 JSON，未能确认导入结果。")
         try:
             payload = response.json()
         except ValueError:

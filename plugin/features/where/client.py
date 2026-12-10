@@ -11,7 +11,7 @@ class AssetSearchError(Exception):
 
 
 class AssetSearchClient:
-    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/assets/search"
+    DEFAULT_URL = "https://eve.oofo.cc/api/game/eve/public/users/by-qq/{qq}/assets/search"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 15) -> None:
         self.url = url.strip()
@@ -23,6 +23,8 @@ class AssetSearchClient:
             params={"keyword": keyword, "page": page},
             timeout=self.timeout,
         )
+        if "application/json" not in response.headers.get("Content-Type", "").casefold():
+            raise AssetSearchError(response.status_code, "资产接口返回的不是 JSON")
         try:
             payload = response.json()
         except ValueError:

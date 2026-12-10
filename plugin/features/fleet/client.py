@@ -11,7 +11,7 @@ class FleetInviteError(Exception):
 
 
 class FleetInviteClient:
-    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/fleet/invitations"
+    DEFAULT_URL = "https://eve.oofo.cc/api/game/eve/public/users/by-qq/{qq}/fleet/invitations"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 30) -> None:
         self.url = url.strip()
@@ -23,6 +23,8 @@ class FleetInviteClient:
             json={"mainCharacter": main_character, "target": target},
             timeout=self.timeout,
         )
+        if "application/json" not in response.headers.get("Content-Type", "").casefold():
+            raise FleetInviteError(response.status_code, "舰队接口返回的不是 JSON")
         try:
             payload = response.json()
         except ValueError:

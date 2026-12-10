@@ -93,10 +93,10 @@ class FittingTests(unittest.IsolatedAsyncioTestCase):
 class FittingClientTests(unittest.TestCase):
     @patch("plugin.features.fitting.client.requests.post")
     def test_json_contract(self, post):
-        post.return_value = Mock(status_code=200, json=lambda: {"code": 0, "data": {}})
+        post.return_value = Mock(status_code=200, headers={"Content-Type": "application/json"}, json=lambda: {"code": 0, "data": {}})
         FittingClient().import_fitting("1718018032", "角色名", FITTING)
         post.assert_called_once_with(
-            "https://eve.oofo.cc/game/eve/public/users/by-qq/1718018032/fittings",
+            "https://eve.oofo.cc/api/game/eve/public/users/by-qq/1718018032/fittings",
             json={"characterName": "角色名", "fittingText": FITTING},
             timeout=20,
             allow_redirects=False,
@@ -111,10 +111,10 @@ class FittingClientTests(unittest.TestCase):
             (200, []),
             (302, {"code": 0}),
         ]:
-            post.return_value = Mock(status_code=status, json=lambda: payload)
+            post.return_value = Mock(status_code=status, headers={"Content-Type": "application/json"}, json=lambda: payload)
             with self.assertRaises(FittingImportError):
                 FittingClient().import_fitting("1718018032", "角色名", FITTING)
-        post.return_value = Mock(status_code=502)
+        post.return_value = Mock(status_code=502, headers={"Content-Type": "application/json"})
         post.return_value.json.side_effect = ValueError()
         with self.assertRaises(FittingImportError):
             FittingClient().import_fitting("1718018032", "角色名", FITTING)

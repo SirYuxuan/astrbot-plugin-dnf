@@ -9,7 +9,7 @@ from ..rat.client import EVE_BINDING_HINT
 
 
 class ShipTrainingFeature:
-    DEFAULT_URL = "https://eve.oofo.cc/game/eve/public/users/by-qq/{qq}/ship-training"
+    DEFAULT_URL = "https://eve.oofo.cc/api/game/eve/public/users/by-qq/{qq}/ship-training"
 
     def __init__(self, url: str = DEFAULT_URL, timeout: int = 15) -> None:
         self.url = url
@@ -27,6 +27,8 @@ class ShipTrainingFeature:
         response = requests.get(
             self.url.format(qq=qq), params={"ship": ship_name}, timeout=self.timeout
         )
+        if "application/json" not in response.headers.get("Content-Type", "").casefold():
+            raise ValueError("舰船训练接口返回的不是 JSON，请检查 API 地址。")
         payload = response.json()
         if not isinstance(payload, dict):
             raise ValueError("舰船训练接口返回了无效数据")
